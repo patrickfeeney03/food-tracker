@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBatchInputSchema, readBatchFormData, updateBatchInputSchema } from './batch-input';
+import { createBatchInputSchema, updateBatchInputSchema } from './batch-input';
 
 const foodId = '11111111-1111-4111-8111-111111111111';
 const validCreate = {
@@ -89,63 +89,5 @@ describe('updateBatchInputSchema', () => {
   it('rejects out-of-range portion counts', () => {
     expect(updateBatchInputSchema.safeParse({ ...validUpdate, portionCount: 0 }).success).toBe(false);
     expect(updateBatchInputSchema.safeParse({ ...validUpdate, portionCount: 11 }).success).toBe(false);
-  });
-});
-
-describe('readBatchFormData', () => {
-  function form(fields: Record<string, string>): FormData {
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(fields)) formData.set(key, value);
-    return formData;
-  }
-  const base = {
-    clientMutationId: validCreate.clientMutationId,
-    expectedUpdatedAt: '123',
-    name: 'Bolognese',
-    portionCount: '3',
-    itemsJson: JSON.stringify([{ foodId, amount: '500' }])
-  };
-
-  it('reads a hold form', () => {
-    const data = readBatchFormData(form({ ...base, logMode: 'hold' }));
-    expect(data).toMatchObject({
-      clientMutationId: validCreate.clientMutationId,
-      expectedUpdatedAt: '123',
-      name: 'Bolognese',
-      items: [{ foodId, amount: '500' }],
-      schedule: null
-    });
-    expect(Number(data.portionCount)).toBe(3);
-  });
-
-  it('treats a missing logMode as hold', () => {
-    expect(readBatchFormData(form(base)).schedule).toBeNull();
-  });
-
-  it('reads a next-days schedule', () => {
-    const data = readBatchFormData(form({
-      ...base,
-      logMode: 'next-days',
-      scheduleStartDate: '2026-11-09',
-      scheduleMealSlot: 'dinner'
-    }));
-    expect(data.schedule).toEqual({ startDate: '2026-11-09', mealSlot: 'dinner' });
-  });
-
-  it('falls back to no items for invalid JSON', () => {
-    expect(readBatchFormData(form({ ...base, itemsJson: '{nope' })).items).toEqual([]);
-  });
-
-  it('reports an invalid schedule date at its path', () => {
-    const data = readBatchFormData(form({
-      ...base,
-      logMode: 'next-days',
-      scheduleStartDate: 'tomorrow',
-      scheduleMealSlot: 'lunch'
-    }));
-    const result = updateBatchInputSchema.safeParse(data);
-    expect(result.success).toBe(false);
-    expect(!result.success && result.error.issues.some((issue) =>
-      issue.path[0] === 'schedule' && issue.path[1] === 'startDate')).toBe(true);
   });
 });

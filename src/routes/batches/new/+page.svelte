@@ -2,14 +2,22 @@
   import { resolve } from "$app/paths";
   import AppPageShell from "$lib/components/AppPageShell.svelte";
   import BackPageHeader from "$lib/components/BackPageHeader.svelte";
+  import type { SavedBatch } from "$lib/components/batches/batch-autosave.svelte";
   import BatchForm from "$lib/components/batches/BatchForm.svelte";
   import { withQuery } from "$lib/navigation";
   import type { PageProps } from "./$types";
 
-  let { data, form }: PageProps = $props();
-  let values = $derived(form?.values ?? data.values);
-  let context = $derived(form?.context ?? data.context);
-  let errors = $derived(form?.errors ?? {});
+  let { data }: PageProps = $props();
+  let context = $derived(data.context);
+
+  // SvelteKit's replaceState would reopen an empty new batch on browser Back, so keep its state and swap the URL.
+  function showSavedUrl({ batchId }: SavedBatch) {
+    history.replaceState(history.state, "", resolve(withQuery(`/batches/${batchId}/edit`, {
+      date: context.date,
+      mealSlot: context.mealSlot,
+      q: context.q || undefined,
+    })));
+  }
 </script>
 
 <svelte:head>
@@ -27,16 +35,14 @@
       }))}
       backLabel="Back to meal shortcuts"
       title="New batch"
-      description="Weigh each ingredient and save as you go."
+      description="Weigh each ingredient as you cook. Changes save automatically."
     />
 
     <BatchForm
-      {values}
-      fallbackStartDate={data.values.startDate}
-      {context}
+      values={data.values}
       foods={data.foods}
-      {errors}
-      hidden={{ clientMutationId: values.clientMutationId }}
+      clientMutationId={data.values.clientMutationId}
+      onsaved={showSavedUrl}
     />
   </div>
 </AppPageShell>

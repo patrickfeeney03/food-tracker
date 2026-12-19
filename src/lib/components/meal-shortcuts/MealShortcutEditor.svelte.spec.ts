@@ -165,4 +165,46 @@ describe('MealShortcutEditor', () => {
     await page.getByRole('button', { name: /Greek yogurt/ }).click();
     await expect.element(page.getByLabelText('Total amount')).toHaveValue(175);
   });
+
+  it('closes the food picker and focuses the amount of the chosen food', async () => {
+    render(MealShortcutEditor, { name: 'Lunch', items: [], availableFoods: foods });
+
+    await page.getByRole('button', { name: /Add food/ }).click();
+    await page.getByRole('button', { name: /Greek yogurt/ }).click();
+
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(page.getByLabelText('Exact amount')).toHaveFocus();
+  });
+
+  it('closes the food picker without adding a row', async () => {
+    render(MealShortcutEditor, { name: 'Lunch', items: [], availableFoods: foods });
+
+    await page.getByRole('button', { name: /Add food/ }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Add at least one food to save this shortcut.')).toBeInTheDocument();
+    expect(wireItems()).toEqual([]);
+  });
+
+  it('closes the food picker on a click outside it, but not inside', async () => {
+    await page.viewport(1024, 768);
+    render(MealShortcutEditor, { name: 'Lunch', items: [], availableFoods: foods });
+
+    await page.getByRole('button', { name: /Add food/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.click({ position: { x: 5, y: 100 } });
+    await expect.element(dialog).toBeInTheDocument();
+
+    await page.elementLocator(document.documentElement).click({ position: { x: 5, y: 5 }, force: true });
+    await expect.element(dialog).not.toBeInTheDocument();
+  });
+
+  it('fills the name from the foods when suggested, and does not require a name', async () => {
+    render(MealShortcutEditor, { name: '', items: [], availableFoods: foods, suggestedName: 'Greek yogurt' });
+
+    await expect.element(page.getByLabelText('Meal shortcut name')).not.toBeRequired();
+    await page.getByRole('button', { name: 'Name from foods' }).click();
+    await expect.element(page.getByLabelText('Meal shortcut name')).toHaveValue('Greek yogurt');
+  });
 });

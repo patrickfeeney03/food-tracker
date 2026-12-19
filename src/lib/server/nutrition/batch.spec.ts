@@ -6,7 +6,7 @@ import {
 } from '$lib/server/db/schema';
 import {
   BatchFinishedError, BatchNotFoundError, BatchPortionCountTooLowError, createBatch, getBatch,
-  listBatches, loadBatchDraft, updateBatch
+  listBatches, loadBatchDraft, searchBatchFoods, updateBatch
 } from './batch';
 import {
   applyMealShortcut, archiveMealShortcut, createMealShortcut, listMealShortcuts,
@@ -375,6 +375,37 @@ describe('updateBatch', () => {
       expect((await getBatch(connection.db, userId, batch.id)).name).toBe('First edit');
     });
   });
+
+  it('accepts an unchanged resend of a saved update without saving it again', async () => {
+    await withContext(async (context) => {
+      const { connection, userId } = context;
+      const { batch } = await createBatch(connection.db, userId, batchInput(context));
+      const original = await getBatch(connection.db, userId, batch.id);
+      const input = updateInput(context, original.updatedAt, { name: 'Renamed' });
+      const saved = await updateBatch(connection.db, userId, batch.id, input);
+
+      const resent = await updateBatch(connection.db, userId, batch.id, input);
+      expect(resent.batch.updatedAt).toEqual(saved.batch.updatedAt);
+      expect(await getBatch(connection.db, userId, batch.id))
+        .toMatchObject({ name: 'Renamed', updatedAt: saved.batch.updatedAt });
+      await expect(updateBatch(connection.db, userId, batch.id, updateInput(context, original.updatedAt, { name: 'Stale edit' })))
+        .rejects.toThrow(MealShortcutEditConflictError);
+    });
+  });
+
+  it('does not log more portions when a scheduled update is resent', async () => {
+    await withContext(async (context) => {
+      const { connection, userId } = context;
+      const { batch } = await createBatch(connection.db, userId, batchInput(context, { portionCount: 3 }));
+      const detail = await getBatch(connection.db, userId, batch.id);
+      const input = updateInput(context, detail.updatedAt, { portionCount: 3, schedule: schedule('2026-11-09') });
+      expect((await updateBatch(connection.db, userId, batch.id, input)).scheduled).toHaveLength(3);
+
+      expect((await updateBatch(connection.db, userId, batch.id, input)).scheduled).toEqual([]);
+      expect(await applicationsOf(connection, batch.id)).toHaveLength(3);
+      expect(await rowsOf(connection, batch.id)).toHaveLength(6);
+    });
+  });
 });
 
 describe('listing batches', () => {
@@ -509,6 +540,51 @@ describe('batch editor foods', () => {
         carbsMgPerBasis: 0,
         fatMgPerBasis: 15000
       });
+    });
+  });
+
+  it('suggests the total of the newest batch, even after a portion was applied', async () => {
+    await withContext(async (context) => {
+      const { connection, userId, mince } = context;
+      const { batch } = await createBatch(connection.db, userId, batchInput(context));
+      await applyMealShortcut(connection.db, userId, batch.id, applyInput('2026-11-09'));
+
+      const foodsForPicker = await searchBatchFoods(connection.db, userId);
+      expect(foodsForPicker.find((food) => food.id === mince.id)).toMatchObject({ suggestedAmount: 500000 });
+    });
+  });
+
+  it('prefers the newer of two batches by creation time', async () => {
+    await withContext(async (context) => {
+      const { connection, userId, mince } = context;
+      const newer = await createBatch(connection.db, userId, batchInput(context, { name: 'Newer' }));
+      const older = await createBatch(connection.db, userId, batchInput(context, {
+        name: 'Older', items: standardItems(context, '700')
+      }));
+      await connection.db.update(mealShortcuts).set({ createdAt: new Date('2026-02-01') })
+        .where(eq(mealShortcuts.id, newer.batch.id)).run();
+      await connection.db.update(mealShortcuts).set({ createdAt: new Date('2026-01-01') })
+        .where(eq(mealShortcuts.id, older.batch.id)).run();
+
+      const foodsForPicker = await searchBatchFoods(connection.db, userId);
+      expect(foodsForPicker.find((food) => food.id === mince.id)).toMatchObject({ suggestedAmount: 500000 });
+    });
+  });
+
+  it('falls back to the shortcut suggestion for foods that no batch uses', async () => {
+    await withContext(async (context) => {
+      const { connection, userId } = context;
+      const oats = await insertFood(connection, userId, { name: 'Oats' });
+      const porridge = await createMealShortcut(connection.db, userId, {
+        clientMutationId: crypto.randomUUID(), name: 'Porridge', items: [{ foodId: oats.id, amount: '80' }]
+      });
+      await applyMealShortcut(connection.db, userId, porridge.id, applyInput('2026-11-08', 'breakfast'));
+      await createBatch(connection.db, userId, batchInput(context));
+
+      const batchFoods = await searchBatchFoods(connection.db, userId);
+      const shortcutFoods = await searchMealShortcutFoods(connection.db, userId, '');
+      expect(batchFoods.find((food) => food.id === oats.id)).toEqual(shortcutFoods.find((food) => food.id === oats.id));
+      expect(batchFoods.find((food) => food.id === oats.id)).toMatchObject({ suggestedAmount: 80000 });
     });
   });
 });

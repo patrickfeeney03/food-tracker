@@ -10,19 +10,21 @@
     logMode = $bindable(),
     startDate = $bindable(),
     mealSlot = $bindable(),
-    error,
+    onadd,
+    addDisabled = false,
   }: {
     loggedPortions?: BatchLoggedPortion[];
     remainingCount: number;
     logMode: "next-days" | "hold";
     startDate: string;
     mealSlot: MealSlot;
-    error?: string;
+    onadd: () => void;
+    addDisabled?: boolean;
   } = $props();
 
   const modes = [
-    { value: "next-days", label: "Add to the next days" },
     { value: "hold", label: "Hold — I'll add each one when I eat it" },
+    { value: "next-days", label: "Add to the next days" },
   ] as const;
 
   let planned = $derived(
@@ -96,7 +98,6 @@
             name="scheduleStartDate"
             bind:value={startDate}
             required
-            aria-invalid={error ? "true" : undefined}
             class="!w-auto !border-0 !bg-transparent !p-0 !text-right !text-[13px] !font-bold
               !shadow-none focus:!ring-0"
           />
@@ -128,10 +129,16 @@
           <li class="min-h-11 py-3">{describe(date, mealSlot)}</li>
         {/each}
       </ul>
-    {/if}
-  {/if}
 
-  {#if error}
-    <p class="text-[12px] text-[var(--app-danger-text)]" role="alert">{error}</p>
+      <button
+        type="button"
+        onclick={onadd}
+        disabled={addDisabled}
+        class="min-h-12 w-full rounded-[12px] bg-[var(--app-action)] px-4 text-[13px] font-bold
+          text-white transition hover:bg-[var(--app-action-hover)] disabled:cursor-not-allowed
+          disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2
+          focus-visible:outline-[var(--app-accent)]"
+      >Add {remainingCount} {remainingCount === 1 ? "portion" : "portions"} to the diary</button>
+    {/if}
   {/if}
 </section>

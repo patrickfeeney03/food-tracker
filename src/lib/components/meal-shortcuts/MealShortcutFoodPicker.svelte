@@ -14,6 +14,7 @@
     onCancel: () => void;
   } = $props();
 
+  let dialog: HTMLDialogElement;
   let query = $state("");
   let filteredFoods = $derived.by(() => {
     const normalized = query.trim().toLocaleLowerCase("en-IE");
@@ -23,19 +24,37 @@
       `${food.name} ${food.brand ?? ""}`.toLocaleLowerCase("en-IE").includes(normalized),
     );
   });
+
+  // Safari doesn't support closedby, so it needs the outside click handled here.
+  function closeOnOutsideClick(event: MouseEvent) {
+    if ("closedBy" in HTMLDialogElement.prototype || event.target !== dialog) return;
+
+    const { top, right, bottom, left } = dialog.getBoundingClientRect();
+    const { clientX: x, clientY: y } = event;
+    if (x < left || x > right || y < top || y > bottom) dialog.close();
+  }
 </script>
 
-<section
+<dialog
+  bind:this={dialog}
+  {@attach (node) => node.showModal()}
+  closedby="any"
+  onclick={closeOnOutsideClick}
+  onclose={onCancel}
   aria-labelledby="food-picker-heading"
-  class="mt-6 rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] p-3"
+  class="fixed inset-0 h-dvh max-h-none w-full max-w-none flex-col overflow-hidden overscroll-contain
+    bg-[var(--app-surface)] px-3 pb-[env(safe-area-inset-bottom)]
+    pt-[calc(0.75rem+env(safe-area-inset-top))] text-[var(--app-text)] backdrop:overflow-hidden
+    backdrop:overscroll-contain backdrop:bg-black/60 open:flex sm:m-auto sm:h-[min(80dvh,40rem)]
+    sm:max-w-lg sm:rounded-[26px] sm:p-5"
 >
   <div class="flex items-center justify-between gap-3">
-    <h2 id="food-picker-heading" class="text-sm font-bold">
+    <h1 id="food-picker-heading" class="text-base font-bold">
       {mode === "add" ? "Add food" : "Replace food"}
-    </h2>
+    </h1>
     <button
       type="button"
-      onclick={onCancel}
+      onclick={() => dialog.close()}
       class="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-bold
         text-[var(--app-muted)] focus-visible:outline-2 focus-visible:outline-offset-1
         focus-visible:outline-[var(--app-accent)]"
@@ -47,6 +66,11 @@
     id="shortcut-food-search"
     type="search"
     bind:value={query}
+    autofocus
+    onkeydown={(event) => {
+      // Enter would otherwise submit the form around this dialog.
+      if (event.key === "Enter") event.preventDefault();
+    }}
     placeholder="Search active foods"
     autocomplete="off"
     class="mt-2 !min-h-11 !rounded-lg !border-[var(--app-border)] !text-sm !shadow-none
@@ -56,7 +80,7 @@
   {#if filteredFoods.length === 0}
     <p class="py-5 text-center text-sm text-[var(--app-muted)]">No active foods match.</p>
   {:else}
-    <ul class="mt-2 grid max-h-64 gap-1 overflow-y-auto" aria-label="Active foods">
+    <ul class="mt-2 grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain" aria-label="Active foods">
       {#each filteredFoods as food (food.id)}
         <li>
           <button
@@ -83,4 +107,4 @@
       {/each}
     </ul>
   {/if}
-</section>
+</dialog>

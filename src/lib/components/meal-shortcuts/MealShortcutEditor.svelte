@@ -1,6 +1,7 @@
 <script lang="ts">
   import { inputLimits } from "$lib/nutrition/input-limits";
   import { formatStoredValue } from "$lib/nutrition/math";
+  import { tick } from "svelte";
   import MealShortcutFoodPicker from "./MealShortcutFoodPicker.svelte";
   import type {
     MealShortcutEditorItem,
@@ -13,6 +14,7 @@
     availableFoods,
     nameError,
     itemsError,
+    suggestedName,
     nameLabel = "Meal shortcut name",
     amountLabel = "Exact amount",
     addLabel = "+ Add food",
@@ -24,6 +26,8 @@
     availableFoods: readonly MealShortcutPickerFood[];
     nameError?: string;
     itemsError?: string;
+    /** Used when the name is left empty. */
+    suggestedName?: string;
     nameLabel?: string;
     amountLabel?: string;
     addLabel?: string;
@@ -70,7 +74,8 @@
     pickerMode = null;
   }
 
-  function chooseFood(food: MealShortcutPickerFood) {
+  async function chooseFood(food: MealShortcutPickerFood) {
+    const key = pickerMode === "add" ? crypto.randomUUID() : pickerMode;
     const replacement = {
       foodId: food.id,
       foodName: food.name,
@@ -81,36 +86,53 @@
       blockedReason: undefined,
     };
 
+    if (key === null) return;
     if (pickerMode === "add") {
       items = [
         ...items,
         {
-          key: crypto.randomUUID(),
+          key,
           ...replacement,
         },
       ];
-    } else if (pickerMode !== null) {
+    } else {
       items = items.map((item) =>
-        item.key === pickerMode ? { ...item, ...replacement } : item,
+        item.key === key ? { ...item, ...replacement } : item,
       );
     }
 
     closePicker();
+    await tick();
+    const amountInput = document.getElementById(`shortcut-amount-${key}`) as HTMLInputElement | null;
+    amountInput?.select();
+    amountInput?.scrollIntoView({ block: "center" });
   }
 </script>
 
 <input type="hidden" name="itemsJson" value={serializedItems} />
 
 <div class="space-y-1.5">
-  <label
-    for="shortcut-name"
-    class="text-[10px] font-bold uppercase tracking-[0.02em] text-[var(--app-muted)]"
-  >{nameLabel}</label>
+  <div class="flex items-center justify-between gap-4">
+    <label
+      for="shortcut-name"
+      class="text-[10px] font-bold uppercase tracking-[0.02em] text-[var(--app-muted)]"
+    >{nameLabel}</label>
+    {#if suggestedName && name !== suggestedName}
+      <button
+        type="button"
+        onclick={() => (name = suggestedName)}
+        class="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-bold
+          text-[var(--app-accent)] focus-visible:outline-2 focus-visible:outline-offset-2
+          focus-visible:outline-[var(--app-accent)]"
+      >Name from foods</button>
+    {/if}
+  </div>
   <input
     id="shortcut-name"
     name="name"
     bind:value={name}
-    required
+    placeholder={suggestedName}
+    required={suggestedName === undefined}
     maxlength={inputLimits.mealShortcut.name.maxLength}
     autocomplete="off"
     aria-invalid={nameError ? "true" : undefined}
@@ -125,23 +147,14 @@
 </div>
 
 <section aria-labelledby="shortcut-items-heading" class="mt-7">
-  <div class="mb-2 flex items-center justify-between gap-4">
-    <div>
-      <h2
-        id="shortcut-items-heading"
-        class="text-[10px] font-bold uppercase tracking-[0.02em] text-[var(--app-muted)]"
-      >Foods</h2>
-      <p class="mt-1 text-xs text-[var(--app-muted)]">
-        {itemsHint}
-      </p>
-    </div>
-    <button
-      type="button"
-      onclick={() => openPicker("add")}
-      class="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-bold
-        text-[var(--app-accent)] focus-visible:outline-2 focus-visible:outline-offset-2
-        focus-visible:outline-[var(--app-accent)]"
-    >{addLabel}</button>
+  <div class="mb-2">
+    <h2
+      id="shortcut-items-heading"
+      class="text-[10px] font-bold uppercase tracking-[0.02em] text-[var(--app-muted)]"
+    >Foods</h2>
+    <p class="mt-1 text-xs text-[var(--app-muted)]">
+      {itemsHint}
+    </p>
   </div>
 
   {#if items.length === 0}
@@ -254,6 +267,14 @@
       {/each}
     </ol>
   {/if}
+
+  <button
+    type="button"
+    onclick={() => openPicker("add")}
+    class="mt-3 min-h-12 w-full rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)]
+      text-[13px] font-bold text-[var(--app-accent)] hover:bg-[var(--app-panel-hover)]
+      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-accent)]"
+  >{addLabel}</button>
 
   {#if itemsError}
     <p class="mt-2 text-sm font-medium text-[var(--app-danger-text)]" role="alert">

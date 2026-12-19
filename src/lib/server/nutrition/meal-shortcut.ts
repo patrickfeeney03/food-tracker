@@ -224,7 +224,7 @@ export async function normalizeItems(
 export async function isMatchingShortcutCreationReplay(
   db: ReadDatabase,
   shortcut: MealShortcut,
-  input: CreateMealShortcutInput
+  input: Pick<CreateMealShortcutInput, 'name' | 'items'>
 ): Promise<boolean> {
   const items = await db.select().from(mealShortcutItems)
     .where(eq(mealShortcutItems.shortcutId, shortcut.id))

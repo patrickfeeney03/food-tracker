@@ -35,6 +35,7 @@ import {
   MealShortcutEditConflictError,
   MealShortcutNotFoundError,
   normalizeItems,
+  searchMealShortcutFoods,
   type MealShortcutDetail,
   type NormalizedItem
 } from './meal-shortcut';
@@ -291,9 +292,16 @@ export async function updateBatch(db: AppDatabase, userId: string, batchId: stri
     isNull(mealShortcuts.deletedAt)
   )).get();
   if (!current) throw new BatchNotFoundError();
-  if (current.updatedAt.getTime() !== expectedUpdatedAt) throw new MealShortcutEditConflictError();
 
   const logged = await listLoggedPortions(db, userId, batchId);
+  if (current.updatedAt.getTime() !== expectedUpdatedAt) {
+    // A save whose response was lost is sent again unchanged, so matching content is already saved.
+    const alreadySaved = current.portionCount === input.portionCount &&
+      (input.schedule === null || logged.length >= input.portionCount) &&
+      await isMatchingShortcutCreationReplay(db, current, input);
+    if (alreadySaved) return { batch: current, scheduled: [] };
+    throw new MealShortcutEditConflictError();
+  }
   if (input.portionCount < logged.length) throw new BatchPortionCountTooLowError(logged.length);
   const { items, foodsById, guards: itemGuards } =
     await normalizeBatchItems(db, userId, input.items, batchId, input.portionCount);
@@ -349,6 +357,27 @@ export async function updateBatch(db: AppDatabase, userId: string, batchId: stri
     }
     throw error;
   }
+}
+
+/** Picker foods that suggest the total used in the last batch, since the last diary entry may be one portion. */
+export async function searchBatchFoods(db: AppDatabase, userId: string) {
+  const [pickerFoods, batchItems] = await Promise.all([
+    searchMealShortcutFoods(db, userId, ''),
+    db.select({
+      foodId: mealShortcutItems.foodId,
+      amountUnit: mealShortcutItems.amountUnit,
+      totalAmount: mealShortcutItems.defaultAmount
+    }).from(mealShortcutItems)
+      .innerJoin(mealShortcuts, eq(mealShortcuts.id, mealShortcutItems.shortcutId))
+      .where(and(eq(mealShortcuts.userId, userId), eq(mealShortcuts.kind, 'batch')))
+      .orderBy(asc(mealShortcuts.createdAt), asc(mealShortcutItems.position)).all()
+  ]);
+  // Oldest first, so the newest batch wins for each food.
+  const lastUses = new Map(batchItems.map((item) => [item.foodId, item]));
+  return pickerFoods.map((food) => {
+    const lastUse = lastUses.get(food.id);
+    return lastUse?.amountUnit === food.amountUnit ? { ...food, suggestedAmount: lastUse.totalAmount } : food;
+  });
 }
 
 /** Starting point for the new-batch form, optionally copied from a previous batch ("Cook again"). */

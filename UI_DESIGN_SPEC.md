@@ -36,7 +36,7 @@ There is no permanent bottom navigation in the initial release. The diary is the
 | Edit Food | Correct reusable food data for future uses | Save Food |
 | Barcode Scanner | Scan or manually enter a local code | Use code |
 | Meal Shortcut Editor | Rename/change/archive a shortcut | Save Shortcut |
-| New Batch / Edit Batch | Record raw ingredient totals while cooking and split them into portions | Save batch |
+| New Batch / Edit Batch | Record raw ingredient totals while cooking and split them into portions | None: changes save automatically |
 | Settings | Entry point for goals, sessions, export, theme | Open setting |
 | Goal History | Add or edit effective-dated targets | Save Goal |
 | Active Sessions | View and revoke phone/desktop sessions | Revoke |
@@ -352,15 +352,20 @@ Cooked-yield recipe behavior is not present.
 
 Batch cooking: the user weighs each RAW ingredient while cooking, records its total, and splits the cooked food into equal containers. The app never asks for cooked or container weight.
 
-- Name, required (`Batch name`).
-- Ingredient rows reuse the shortcut editor with `Total amount` fields and `+ Add ingredient`.
+- Changes save automatically shortly after each edit; saves run in the background and never block adding or typing.
+  A bottom bar shows `Saving…`, `Saved`, or the error with `Retry`. The first valid change creates the batch.
+  `Cook again` creates nothing until something changes or `Save batch` is tapped.
+- Name (`Batch name`): left empty, the batch is named after its heaviest ingredients. `Name from foods` fills that in.
+- Ingredient rows reuse the shortcut editor with `Total amount` fields. `+ Add ingredient` sits below the last row and
+  opens the food picker as a full-screen sheet (a dialog on wider screens); choosing a food selects its amount.
+- A food's suggested amount is its total in the newest batch that used it, then its last diary amount.
 - Portions: chips 1-4 plus a number input (1-10) and an `Each portion` nutrition preview (total / portions).
   When editing, counts below the number of already logged portions are disabled.
-- Log portions: `Add to the next days` (starting date and meal, with a planned list) or `Hold`
-  (log one portion later from Search/Add). New batches default to the next days, starting the day after the
-  destination date at lunch. Editing defaults to Hold; the start date follows the last logged portion.
+- Log portions: `Hold`, the default (log one portion later from Search/Add), or `Add to the next days`
+  (starting date and meal, with a planned list). Autosave never adds portions; `Add N portions to the diary` does.
+  The start date defaults to the day after the destination date, or after the last logged portion.
 - Already logged portions are listed; once every portion is logged only that list is shown.
-- Every save recalculates all logged portions of the batch so the diary stays correct. Saved edits show `Batch saved.`
+- Every save recalculates all logged portions of the batch so the diary stays correct.
 - Archive Batch in the destructive-actions section keeps diary history.
 
 ## 10. Settings

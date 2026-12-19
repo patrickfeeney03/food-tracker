@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchPortionTotals, portionAmount, previewBatchPortion, scheduleDates, type BatchNutritionFood } from './batch';
+import { batchPortionTotals, portionAmount, previewBatchPortion, scheduleDates, suggestBatchName, type BatchNutritionFood } from './batch';
 
 const mince: BatchNutritionFood & { id: string } = {
   id: 'mince',
@@ -105,5 +105,35 @@ describe('scheduleDates', () => {
 
   it('crosses a year boundary', () => {
     expect(scheduleDates('2026-12-31', 3)).toEqual(['2026-12-31', '2027-01-01', '2027-01-02']);
+  });
+});
+
+describe('suggestBatchName', () => {
+  it('names the three heaviest foods, heaviest first', () => {
+    expect(suggestBatchName([
+      { foodName: 'Penne', amount: '300', blocked: false },
+      { foodName: 'Beef', amount: '500', blocked: false },
+      { foodName: 'Oats', amount: '50', blocked: false },
+      { foodName: 'Milk', amount: '200', blocked: false }
+    ])).toBe('Beef, Penne and Milk');
+  });
+
+  it('lists a repeated food once', () => {
+    expect(suggestBatchName([
+      { foodName: 'Beef', amount: '500', blocked: false },
+      { foodName: 'Beef', amount: '300', blocked: false },
+      { foodName: 'Penne', amount: '200', blocked: false }
+    ])).toBe('Beef and Penne');
+  });
+
+  it('ignores blocked rows', () => {
+    expect(suggestBatchName([
+      { foodName: 'Beef', amount: '500', blocked: true },
+      { foodName: 'Penne', amount: '200', blocked: false }
+    ])).toBe('Penne');
+  });
+
+  it('is empty without items', () => {
+    expect(suggestBatchName([])).toBe('');
   });
 });

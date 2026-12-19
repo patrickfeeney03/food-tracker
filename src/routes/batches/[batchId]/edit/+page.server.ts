@@ -1,29 +1,17 @@
 import { resolve } from '$app/paths';
 import { shiftDate, todayInDublin } from '$lib/date';
 import { withQuery } from '$lib/navigation';
-import { readBatchFormData, submittedSchedule, updateBatchInputSchema } from '$lib/nutrition/batch-input';
 import { formatStoredValue } from '$lib/nutrition/math';
 import { readContext } from '$lib/nutrition/navigation-context';
 import { requireUser } from '$lib/server/auth/require-user';
-import {
-  BatchNotFoundError,
-  BatchPortionCountTooLowError,
-  getBatch,
-  updateBatch
-} from '$lib/server/nutrition/batch';
+import { BatchNotFoundError, getBatch, searchBatchFoods } from '$lib/server/nutrition/batch';
 import {
   archiveMealShortcut,
-  MealShortcutBlockedError,
   MealShortcutEditConflictError,
-  MealShortcutNotFoundError,
-  searchMealShortcutFoods
+  MealShortcutNotFoundError
 } from '$lib/server/nutrition/meal-shortcut';
-import {
-  submittedEditorItems,
-  unavailableItemReason
-} from '$lib/server/nutrition/meal-shortcut-form';
+import { unavailableItemReason } from '$lib/server/nutrition/meal-shortcut-form';
 import { error, fail, redirect } from '@sveltejs/kit';
-import * as z from 'zod';
 import type { Actions, PageServerLoad } from './$types';
 
 function readUrlContext(url: URL) {
@@ -53,24 +41,21 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
   try {
     const batch = await getBatch(locals.db, user.id, params.batchId);
-    const foods = await searchMealShortcutFoods(locals.db, user.id, '', 200);
+    const foods = await searchBatchFoods(locals.db, user.id);
     const defaults = scheduleDefaults(batch.portions, context.date);
     return {
       context,
       foods,
-      saved: url.searchParams.get('saved') === '1',
+      batchId: batch.id,
       loggedPortions: batch.portions.map(({ diaryDate, mealSlot }) => ({ diaryDate, mealSlot })),
-      loggedCount: batch.loggedCount,
       values: {
         name: batch.name,
         expectedUpdatedAt: String(batch.updatedAt.getTime()),
         portionCount: batch.portionCount,
-        logMode: 'hold' as const,
         startDate: defaults.startDate,
         scheduleMealSlot: defaults.mealSlot,
         items: batch.items.map((item) => ({
           key: item.id,
-          itemId: item.id,
           foodId: item.blockedReason === null ? item.foodId : null,
           foodName: item.foodName,
           foodBrand: item.foodBrand,
@@ -89,72 +74,6 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 };
 
 export const actions = {
-  save: async ({ locals, params, request }) => {
-    const user = requireUser(locals);
-
-    const formData = await request.formData();
-    const raw = readBatchFormData(formData);
-    const context = readContext({
-      date: String(formData.get('date') ?? ''),
-      mealSlot: String(formData.get('mealSlot') ?? ''),
-      q: String(formData.get('q') ?? '')
-    });
-    const foods = await searchMealShortcutFoods(locals.db, user.id, '', 200);
-    const result = updateBatchInputSchema.safeParse(raw);
-    const values = {
-      name: raw.name,
-      expectedUpdatedAt: raw.expectedUpdatedAt,
-      portionCount: Number(raw.portionCount) || 2,
-      ...submittedSchedule(raw, { startDate: '', mealSlot: 'lunch' }),
-      items: submittedEditorItems(raw.items, foods)
-    };
-
-    if (!result.success || context === undefined) {
-      return fail(400, {
-        values,
-        context,
-        errors: {
-          ...(result.success ? {} : z.flattenError(result.error).fieldErrors),
-          ...(context === undefined ? { form: ['Invalid catalogue context'] } : {})
-        }
-      });
-    }
-
-    try {
-      const { batch } = await updateBatch(locals.db, user.id, params.batchId, result.data);
-
-      locals.log.info('batch.saved', {
-        batchId: batch.id,
-        itemCount: result.data.items.length,
-        portionCount: result.data.portionCount,
-        operation: 'update'
-      });
-    } catch (caught) {
-      if (caught instanceof BatchNotFoundError) return error(404, 'Batch not found');
-      if (
-        caught instanceof MealShortcutEditConflictError ||
-        caught instanceof MealShortcutBlockedError ||
-        caught instanceof BatchPortionCountTooLowError ||
-        caught instanceof RangeError
-      ) {
-        return fail(409, { values, context, errors: { form: [caught.message] } });
-      }
-      throw caught;
-    }
-
-    return redirect(
-      303,
-      resolve(
-        withQuery(`/batches/${params.batchId}/edit`, {
-          date: context.date,
-          mealSlot: context.mealSlot,
-          q: context.q || undefined,
-          saved: '1'
-        })
-      )
-    );
-  },
-
   archive: async ({ locals, params, request }) => {
     const user = requireUser(locals);
 
@@ -165,7 +84,7 @@ export const actions = {
       mealSlot: String(formData.get('mealSlot') ?? ''),
       q: String(formData.get('q') ?? '')
     });
-    if (context === undefined) return fail(400, { archiveError: 'Invalid catalogue context' });
+    if (context === undefined) return fail(400, { context, archiveError: 'Invalid catalogue context' });
 
     try {
       const batch = await archiveMealShortcut(locals.db, user.id, params.batchId, expectedUpdatedAt);

@@ -1,67 +1,59 @@
 <script lang="ts">
+  import { beforeNavigate, goto } from "$app/navigation";
   import BottomSubmitBar from "$lib/components/BottomSubmitBar.svelte";
-  import FeedbackBanner from "$lib/components/FeedbackBanner.svelte";
   import MealShortcutEditor from "$lib/components/meal-shortcuts/MealShortcutEditor.svelte";
   import type { MealShortcutEditorItem } from "$lib/components/meal-shortcuts/types";
-  import { previewBatchPortion } from "$lib/nutrition/batch";
+  import { shiftDate } from "$lib/date";
+  import { previewBatchPortion, suggestBatchName } from "$lib/nutrition/batch";
   import type { MealSlot } from "$lib/nutrition/constants";
   import { inputLimits } from "$lib/nutrition/input-limits";
-  import type { NavigationContext } from "$lib/nutrition/navigation-context";
   import { untrack } from "svelte";
+  import { BatchAutosave, type BatchContent, type SavedBatch } from "./batch-autosave.svelte";
   import BatchPortionsField from "./BatchPortionsField.svelte";
   import BatchScheduleFields from "./BatchScheduleFields.svelte";
-  import type { BatchLoggedPortion, BatchPickerFood } from "./types";
-
-  type FieldErrors = {
-    form?: string[];
-    name?: string[];
-    items?: string[];
-    portionCount?: string[];
-    schedule?: string[];
-  };
+  import type { BatchPickerFood } from "./types";
 
   let {
     values,
-    fallbackStartDate,
-    context,
     foods,
-    errors,
-    hidden,
-    loggedPortions = [],
-    loggedCount = 0,
+    saved = null,
+    clientMutationId,
+    onsaved,
   }: {
     values: {
       name: string;
       portionCount: number;
-      logMode: "next-days" | "hold";
       startDate: string;
       scheduleMealSlot: string;
       items: MealShortcutEditorItem[];
     };
-    fallbackStartDate: string;
-    context: NavigationContext;
     foods: readonly BatchPickerFood[];
-    errors: FieldErrors;
-    hidden: Record<string, string>;
-    loggedPortions?: BatchLoggedPortion[];
-    loggedCount?: number;
+    saved?: SavedBatch | null;
+    clientMutationId?: string;
+    onsaved?: (saved: SavedBatch) => void;
   } = $props();
 
   let name = $state(untrack(() => values.name));
   let items = $state<MealShortcutEditorItem[]>(untrack(() => values.items));
   let portionCount = $state<number>(untrack(() => values.portionCount));
-  let logMode = $state<"next-days" | "hold">(untrack(() => values.logMode));
-  let startDate = $state(untrack(() => values.startDate || fallbackStartDate));
+  let logMode = $state<"next-days" | "hold">("hold");
+  let startDate = $state(untrack(() => values.startDate));
   let mealSlot = $state<MealSlot>(untrack(() => values.scheduleMealSlot as MealSlot));
+  let leaveWithoutSaving = $state(false);
+  let loggedPortions = $state.raw(untrack(() => saved?.loggedPortions ?? []));
 
+  let minPortions = $derived(Math.max(1, loggedPortions.length));
   let countValid = $derived(
     Number.isInteger(portionCount) &&
-      portionCount >= Math.max(1, loggedCount) &&
+      portionCount >= minPortions &&
       portionCount <= inputLimits.batch.portionCount.max,
   );
+  let suggestedName = $derived(suggestBatchName(items));
   let preview = $derived(previewBatchPortion(items, foods, portionCount));
-  let canSave = $derived(
-    name.trim() !== "" &&
+  let content = $derived.by((): BatchContent | null => {
+    const batchName = name.trim() || suggestedName;
+    const valid =
+      batchName !== "" &&
       countValid &&
       items.length > 0 &&
       items.every(
@@ -69,29 +61,72 @@
           !item.blocked &&
           item.foodId !== null &&
           /^\d+(?:\.\d{1,3})?$/.test(item.amount.trim()) &&
-          Number(item.amount) > 0,
-      ),
+          Number(item.amount) > 0 &&
+          Number(item.amount) <= inputLimits.mealShortcut.amount.max,
+      );
+    return valid
+      ? {
+          name: batchName,
+          portionCount,
+          items: items.map(({ foodId, amount }) => ({ foodId, amount: amount.trim() })),
+        }
+      : null;
+  });
+
+  const autosave = untrack(
+    () =>
+      new BatchAutosave({
+        readContent: () => content,
+        saved,
+        clientMutationId,
+        onsaved: (latest) => {
+          loggedPortions = latest.loggedPortions;
+          leaveWithoutSaving = false;
+          onsaved?.(latest);
+        },
+      }),
   );
+
+  beforeNavigate(async (navigation) => {
+    if (navigation.willUnload || navigation.to === null || !autosave.unsaved || leaveWithoutSaving) return;
+    navigation.cancel();
+    if (!(await autosave.save())) {
+      leaveWithoutSaving = true;
+    } else if (navigation.type === "popstate") {
+      history.go(navigation.delta);
+    } else {
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- the URL comes from a navigation
+      await goto(navigation.to.url);
+    }
+  });
+
+  async function addToDiary() {
+    if (!(await autosave.save({ startDate, mealSlot }))) return;
+    logMode = "hold";
+    const lastPortion = loggedPortions.at(-1);
+    if (lastPortion) startDate = shiftDate(lastPortion.diaryDate, 1);
+  }
+
+  function saveWhenHidden() {
+    if (document.visibilityState === "hidden" && autosave.unsaved) void autosave.save();
+  }
 </script>
 
-<form method="POST" action="?/save" class="flex flex-1 flex-col">
-  {#each Object.entries(hidden) as [fieldName, fieldValue] (fieldName)}
-    <input type="hidden" name={fieldName} value={fieldValue} />
-  {/each}
-  <input type="hidden" name="date" value={context.date} />
-  <input type="hidden" name="mealSlot" value={context.mealSlot} />
-  <input type="hidden" name="q" value={context.q} />
+<svelte:window ononline={() => autosave.error && autosave.save()} />
+<svelte:document onvisibilitychange={saveWhenHidden} />
 
-  {#if errors.form}
-    <FeedbackBanner class="mb-4" message={errors.form[0]} tone="danger" />
-  {/if}
-
+<form
+  class="flex flex-1 flex-col"
+  onsubmit={(event) => {
+    event.preventDefault();
+    void autosave.save();
+  }}
+>
   <MealShortcutEditor
     bind:name
     bind:items
     availableFoods={foods}
-    nameError={errors.name?.[0]}
-    itemsError={errors.items?.[0]}
+    {suggestedName}
     nameLabel="Batch name"
     amountLabel="Total amount"
     addLabel="+ Add ingredient"
@@ -99,21 +134,48 @@
     itemsHint="Enter the total raw weight of each ingredient."
   />
 
-  <BatchPortionsField
-    bind:portionCount
-    min={Math.max(1, loggedCount)}
-    {preview}
-    error={errors.portionCount?.[0]}
-  />
+  <BatchPortionsField bind:portionCount min={minPortions} {preview} />
 
   <BatchScheduleFields
     {loggedPortions}
-    remainingCount={countValid ? portionCount - loggedCount : 0}
+    remainingCount={countValid ? portionCount - loggedPortions.length : 0}
     bind:logMode
     bind:startDate
     bind:mealSlot
-    error={errors.schedule?.[0]}
+    onadd={addToDiary}
+    addDisabled={content === null || startDate === "" || autosave.saving}
   />
 
-  <BottomSubmitBar label="Save batch" disabled={!canSave} />
+  {#if autosave.saved === null && !autosave.changed && content !== null}
+    <BottomSubmitBar label="Save batch" busy={autosave.saving} />
+  {:else}
+    <div
+      class="fixed inset-x-0 bottom-0 z-10 flex min-h-12 items-center justify-center gap-3
+        bg-[var(--app-surface)] px-3 pb-[env(safe-area-inset-bottom)] text-[13px] font-semibold
+        sm:absolute sm:px-8"
+    >
+      {#if autosave.error}
+        <p role="alert" class="text-[var(--app-danger-text)]">
+          {autosave.error}
+          {#if leaveWithoutSaving}Go back again to leave without saving.{/if}
+        </p>
+        <button
+          type="button"
+          onclick={() => autosave.save()}
+          class="min-h-11 rounded-lg px-2 font-bold text-[var(--app-accent)] focus-visible:outline-2
+            focus-visible:outline-offset-1 focus-visible:outline-[var(--app-accent)]"
+        >Retry</button>
+      {:else}
+        <p role="status" class="text-[var(--app-muted)]">
+          {#if autosave.unsaved}
+            Saving…
+          {:else if items.length > 0 && content === null}
+            Not saved yet. Check the amounts and portions.
+          {:else if autosave.saved !== null}
+            Saved
+          {/if}
+        </p>
+      {/if}
+    </div>
+  {/if}
 </form>

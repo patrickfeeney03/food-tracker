@@ -1,11 +1,8 @@
 import * as z from 'zod';
 import { mealSlots } from './constants';
-import { readText } from './food-form';
 import { inputLimits } from './input-limits';
 import { mealShortcutItemInputSchema } from './meal-shortcut-input';
 import { calendarDateString } from './portion-input';
-
-export const batchLogModes = ['next-days', 'hold'] as const;
 
 export const batchScheduleSchema = z.object({
   startDate: calendarDateString,
@@ -35,38 +32,3 @@ export const updateBatchInputSchema = z.object({
 export type CreateBatchInput = z.infer<typeof createBatchInputSchema>;
 export type UpdateBatchInput = z.infer<typeof updateBatchInputSchema>;
 export type BatchSchedule = z.infer<typeof batchScheduleSchema>;
-
-export function readBatchFormData(formData: FormData) {
-  let items: unknown;
-  try {
-    items = JSON.parse(readText(formData, 'itemsJson'));
-  } catch {
-    items = [];
-  }
-
-  return {
-    clientMutationId: readText(formData, 'clientMutationId'),
-    expectedUpdatedAt: readText(formData, 'expectedUpdatedAt'),
-    name: readText(formData, 'name'),
-    portionCount: readText(formData, 'portionCount'),
-    items,
-    schedule: readText(formData, 'logMode') === 'next-days'
-      ? {
-          startDate: readText(formData, 'scheduleStartDate'),
-          mealSlot: readText(formData, 'scheduleMealSlot')
-        }
-      : null
-  };
-}
-
-/** The schedule values echoed back to the form after a failed save. */
-export function submittedSchedule(
-  raw: { schedule: { startDate: string; mealSlot: string } | null },
-  fallback: { startDate: string; mealSlot: string }
-) {
-  return {
-    logMode: raw.schedule === null ? 'hold' as const : 'next-days' as const,
-    startDate: raw.schedule?.startDate || fallback.startDate,
-    scheduleMealSlot: raw.schedule?.mealSlot || fallback.mealSlot
-  };
-}

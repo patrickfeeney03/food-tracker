@@ -1,5 +1,5 @@
 import { page } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import BatchScheduleFields from './BatchScheduleFields.svelte';
 
@@ -7,11 +7,12 @@ const nextDays = {
   remainingCount: 2,
   logMode: 'next-days' as const,
   startDate: '2026-11-09',
-  mealSlot: 'lunch' as const
+  mealSlot: 'lunch' as const,
+  onadd: vi.fn()
 };
 
 describe('BatchScheduleFields', () => {
-  it('defaults to adding to the next days with a planned list', async () => {
+  it('shows the next days as a planned list', async () => {
     render(BatchScheduleFields, nextDays);
 
     await expect.element(page.getByRole('radio', { name: 'Add to the next days' })).toBeChecked();
@@ -88,9 +89,30 @@ describe('BatchScheduleFields', () => {
     await expect.element(page.getByRole('list', { name: 'Logged portions' })).toBeInTheDocument();
   });
 
-  it('renders an error as an alert', async () => {
-    render(BatchScheduleFields, { ...nextDays, error: 'Choose a start date' });
+  it('calls onadd from the add button', async () => {
+    const onadd = vi.fn();
+    render(BatchScheduleFields, { ...nextDays, onadd });
 
-    await expect.element(page.getByRole('alert')).toHaveTextContent('Choose a start date');
+    await page.getByRole('button', { name: 'Add 2 portions to the diary' }).click();
+
+    expect(onadd).toHaveBeenCalledOnce();
+  });
+
+  it('says portion in the singular for one remaining', async () => {
+    render(BatchScheduleFields, { ...nextDays, remainingCount: 1 });
+
+    await expect.element(page.getByRole('button', { name: 'Add 1 portion to the diary' })).toBeInTheDocument();
+  });
+
+  it('disables the add button when addDisabled is set', async () => {
+    render(BatchScheduleFields, { ...nextDays, addDisabled: true });
+
+    await expect.element(page.getByRole('button', { name: 'Add 2 portions to the diary' })).toBeDisabled();
+  });
+
+  it('hides the add button when holding', async () => {
+    render(BatchScheduleFields, { ...nextDays, logMode: 'hold' });
+
+    await expect.element(page.getByRole('button', { name: /to the diary/ })).not.toBeInTheDocument();
   });
 });

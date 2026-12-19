@@ -8,9 +8,8 @@
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
-  let values = $derived(form?.values ?? data.values);
   let context = $derived(form?.context ?? data.context);
-  let errors = $derived(form?.errors ?? {});
+  let updatedAt = $derived(data.values.expectedUpdatedAt);
 
   function confirmArchive(event: SubmitEvent) {
     if (!window.confirm("Archive this batch? You cannot add portions from it again.")) {
@@ -34,28 +33,23 @@
       }))}
       backLabel="Back to meal shortcuts"
       title="Edit batch"
-      description="Add ingredients as you cook. Saving updates every logged portion."
+      description="Changes save automatically and update every logged portion."
     />
 
-    {#if data.saved && !form}
-      <FeedbackBanner class="mb-4" message="Batch saved." />
-    {/if}
-    {#if form && "archiveError" in form && form.archiveError}
+    {#if form?.archiveError}
       <FeedbackBanner class="mb-4" message={form.archiveError} tone="danger" />
     {/if}
 
-    {#key values.expectedUpdatedAt}
     <BatchForm
-      {values}
-      fallbackStartDate={data.values.startDate}
-      {context}
+      values={data.values}
       foods={data.foods}
-      {errors}
-      hidden={{ expectedUpdatedAt: values.expectedUpdatedAt }}
-      loggedPortions={data.loggedPortions}
-      loggedCount={data.loggedCount}
+      saved={{
+        batchId: data.batchId,
+        updatedAt: data.values.expectedUpdatedAt,
+        loggedPortions: data.loggedPortions,
+      }}
+      onsaved={(saved) => (updatedAt = saved.updatedAt)}
     />
-    {/key}
 
     <section
       aria-labelledby="batch-danger-heading"
@@ -66,7 +60,7 @@
         Archiving removes this batch from Search/Add without changing diary history.
       </p>
       <form method="POST" action="?/archive" onsubmit={confirmArchive}>
-        <input type="hidden" name="expectedUpdatedAt" value={values.expectedUpdatedAt} />
+        <input type="hidden" name="expectedUpdatedAt" value={updatedAt} />
         <input type="hidden" name="date" value={context.date} />
         <input type="hidden" name="mealSlot" value={context.mealSlot} />
         <input type="hidden" name="q" value={context.q} />

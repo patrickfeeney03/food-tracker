@@ -69,3 +69,14 @@ export function previewBatchPortion(
 export function scheduleDates(startDate: string, count: number): string[] {
   return Array.from({ length: count }, (_, index) => shiftDate(startDate, index));
 }
+
+/** Names a batch after its heaviest ingredients. */
+export function suggestBatchName(
+  items: readonly { foodName: string; amount: string; blocked: boolean }[]
+): string {
+  const names = items.filter((item) => !item.blocked)
+    .toSorted((a, b) => Number(b.amount) - Number(a.amount))
+    .map((item) => item.foodName);
+  return new Intl.ListFormat('en-IE').format([...new Set(names)].slice(0, 3))
+    .slice(0, inputLimits.mealShortcut.name.maxLength);
+}
