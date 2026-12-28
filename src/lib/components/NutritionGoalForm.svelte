@@ -1,6 +1,16 @@
 <script lang="ts">
   import FeedbackBanner from "./FeedbackBanner.svelte";
   import { inputLimits } from "$lib/nutrition/input-limits";
+  import {
+    editEnergyTarget,
+    macroFields,
+    macroPercentages,
+    macrosMatchEnergy,
+    maxMacroGrams,
+    scaleMacrosToEnergy,
+    totalMacroKcal,
+    type EnergyTargets,
+  } from "$lib/nutrition/macro-balance";
   import NutrientInput from "./NutrientInput.svelte";
 
   export type NutritionGoalFieldName =
@@ -29,12 +39,34 @@
     maxEffectiveDate?: string;
   } = $props();
 
-  const targetFields = [
-    { name: "targetEnergyKcal", label: "Calories", unit: "kcal", max: inputLimits.goal.targetEnergyKcal.max },
-    { name: "targetProteinG", label: "Protein", unit: "g", max: inputLimits.goal.targetProteinG.max },
-    { name: "targetCarbsG", label: "Carbohydrates", unit: "g", max: inputLimits.goal.targetCarbsG.max },
-    { name: "targetFatG", label: "Fat", unit: "g", max: inputLimits.goal.targetFatG.max },
-  ] as const;
+  const macroDisplay = {
+    targetProteinG: { label: "Protein", color: "var(--app-accent)" },
+    targetCarbsG: { label: "Carbohydrates", color: "var(--app-orange)" },
+    targetFatG: { label: "Fat", color: "var(--app-purple)" },
+  } as const;
+
+  // `base` is how things stood before the current field was edited. Every keystroke starts from
+  // it, so typing "2500" does not squash the macros on the way through "2".
+  type Draft = {
+    targets: EnergyTargets;
+    editing: keyof EnergyTargets | null;
+    base: EnergyTargets;
+  };
+
+  function startDraft(targets: EnergyTargets): Draft {
+    const synced = macrosMatchEnergy(targets) ? targets : scaleMacrosToEnergy(targets);
+    return { targets: synced, editing: null, base: synced };
+  }
+
+  let draft = $derived(startDraft(values));
+  let targets = $derived(draft.targets);
+  let percentages = $derived(macroPercentages(targets));
+  let wasOutOfSync = $derived(!macrosMatchEnergy(values));
+
+  function edit(name: keyof EnergyTargets, value: string) {
+    const base = draft.editing === name ? draft.base : draft.targets;
+    draft = { targets: editEnergyTarget(base, name, value), editing: name, base };
+  }
 </script>
 
 <form method="POST" class="flex flex-1 flex-col">
@@ -70,19 +102,67 @@
       <legend
         class="mb-2 text-[10px] font-bold uppercase tracking-[0.03em] text-[var(--app-muted)]"
       >{targetsLegend}</legend>
-      <div class="grid grid-cols-2 gap-3">
-        {#each targetFields as field (field.name)}
-          <NutrientInput
-            id={field.name}
-            label={field.label}
-            unit={field.unit}
-            max={field.max}
-            value={values[field.name]}
-            required
-            error={errors[field.name]?.[0]}
-          />
+      <NutrientInput
+        id="targetEnergyKcal"
+        label="Calories"
+        unit="kcal"
+        max={inputLimits.goal.targetEnergyKcal.max}
+        value={targets.targetEnergyKcal}
+        required
+        error={errors.targetEnergyKcal?.[0]}
+        onvaluechange={(value) => edit("targetEnergyKcal", value)}
+      />
+
+      <div
+        class="mb-3 mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-[var(--app-track)]"
+        aria-hidden="true"
+      >
+        {#each macroFields as { name } (name)}
+          <div
+            class="transition-[width] duration-200 motion-reduce:transition-none"
+            style:width={`${percentages[name]}%`}
+            style:background={macroDisplay[name].color}
+          ></div>
         {/each}
       </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        {#each macroFields as { name } (name)}
+          <div>
+            <NutrientInput
+              id={name}
+              label={macroDisplay[name].label}
+              unit="g"
+              max={Math.min(inputLimits.goal[name].max, maxMacroGrams(targets, name))}
+              value={targets[name]}
+              required
+              error={errors[name]?.[0]}
+              onvaluechange={(value) => edit(name, value)}
+            />
+            <p
+              class="mt-1.5 flex items-center gap-1.5 pl-1 text-[12px] font-semibold
+                text-[var(--app-muted)]"
+            >
+              <span
+                class="size-2 rounded-full"
+                style:background={macroDisplay[name].color}
+                aria-hidden="true"
+              ></span>
+              <span data-testid={`${name}-percent`}>{percentages[name]}%</span>
+            </p>
+          </div>
+        {/each}
+      </div>
+
+      <p class="mt-3 text-xs leading-5 text-[var(--app-muted)]">
+        {#if wasOutOfSync && draft.editing === null}
+          These macros added up to {Math.round(totalMacroKcal(values))} kcal, so they were scaled
+          to match your calories. Save to keep the change.
+        {:else}
+          Changing calories scales all macros. Changing protein or fat adjusts carbs; changing
+          carbs adjusts fat.
+        {/if}
+      </p>
     </fieldset>
   </div>
 

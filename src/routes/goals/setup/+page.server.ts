@@ -6,6 +6,7 @@ import {
   firstGoalEffectiveDateError,
   nutritionGoalInputSchema
 } from "$lib/nutrition/goal-input";
+import { defaultEnergyTargets } from "$lib/nutrition/macro-balance";
 import { readText } from "$lib/nutrition/food-form";
 import * as z from "zod";
 import { requireUser } from "$lib/server/auth/require-user";
@@ -33,10 +34,7 @@ export const load: PageServerLoad = async ({ locals }) => {
     maxEffectiveDate: today,
     values: {
       effectiveFrom: today,
-      targetEnergyKcal: '2900',
-      targetProteinG: '200',
-      targetCarbsG: '300',
-      targetFatG: '90'
+      ...defaultEnergyTargets
     }
   };
 }
