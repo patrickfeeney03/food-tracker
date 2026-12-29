@@ -2,6 +2,7 @@ import { GOOGLE_OAUTH_COOKIE_OPTIONS, GOOGLE_OAUTH_STATE_COOKIE_NAME, GOOGLE_OAU
 import { createGoogleOAuthClient, getAllowedGoogleEmails } from "$lib/server/auth/google";
 import { findOrCreateGoogleUser, GoogleEmailNotAllowedError } from "$lib/server/auth/google-user";
 import { parseGoogleUserInfo } from "$lib/server/auth/google-user-info";
+import { parseReturnTo, RETURN_TO_COOKIE_NAME } from "$lib/server/auth/return-to";
 import { createSession } from "$lib/server/auth/session";
 import { error, redirect, type RequestHandler } from "@sveltejs/kit";
 
@@ -107,5 +108,10 @@ export const GET: RequestHandler = async ({
     return redirect(303, '/sign-in?error=oauth');
   }
 
-  return redirect(303, '/');
+  const returnTo = parseReturnTo(cookies.get(RETURN_TO_COOKIE_NAME), url);
+  cookies.delete(RETURN_TO_COOKIE_NAME, {
+    path: GOOGLE_OAUTH_COOKIE_OPTIONS.path
+  });
+
+  return redirect(303, returnTo ?? '/');
 };

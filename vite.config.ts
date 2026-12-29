@@ -43,6 +43,11 @@ export default defineConfig({
       // See https://svelte.dev/docs/kit/adapters for more information about adapters.
       adapter: adapter({ config: 'wrangler.jsonc', platformProxy: { configPath: 'wrangler.jsonc' } }),
 
+      // Kit's own check runs before hooks and would reject the OAuth token endpoint, which AI
+      // clients call without an Origin header. `src/hooks.server.ts` enforces a stricter check on
+      // every other route instead; do not remove one without restoring the other.
+      csrf: { trustedOrigins: ['*'] },
+
       typescript: {
         config: (config) => {
           config.include.push('../drizzle.config.ts');
@@ -119,7 +124,10 @@ export default defineConfig({
         navigationPreload: true,
         runtimeCaching: [
           {
-            urlPattern: ({ request }) => request.mode === 'navigate',
+            // The MCP consent page fetches the AI app's details first, which can outlast the
+            // offline timeout, and it is useless offline anyway.
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' && url.pathname !== '/authorize',
             handler: 'NetworkOnly',
             options: {
               precacheFallback: {

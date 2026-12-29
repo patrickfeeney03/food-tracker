@@ -20,6 +20,24 @@ Run `npm run check`, `npm test`, `npm run build`, `npm run test:e2e`, and
 exercise the built Worker with isolated local D1 storage. Test fixtures seed
 that isolated SQLite implementation directly, never the live database.
 
+## AI connector (MCP)
+
+AI apps connect to `https://<app host>/mcp` (Claude: Settings → Connectors → Add
+custom connector). The user signs in as usual and allows access on `/authorize`;
+connected apps are listed and disconnected under Settings → AI connections.
+`food:read` is always granted; `food:write` only if editing stays ticked, and
+without it no edit tool exists. The app is its own OAuth server
+(`src/lib/server/mcp/`; tools are in `tools.ts`). Grants and tokens live in the
+`OAUTH_KV` namespace, which Wrangler creates on first deploy. Tokens only work
+on the origin that issued them.
+
+The token endpoint is called without an Origin header, so SvelteKit's CSRF check
+is off in `vite.config.ts` and `src/lib/server/csrf.ts` requires a same-origin
+`Origin` on every other state-changing request.
+
+MCP is not available in `npm run dev` (the OAuth library only loads in workerd);
+use `npm run build && npm run cf:dev`.
+
 ## Environments and schema
 
 `wrangler.jsonc` defines separate staging and production Workers and D1 bindings.

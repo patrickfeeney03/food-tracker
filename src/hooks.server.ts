@@ -1,17 +1,21 @@
 import {
+  googleOAuthCookieOptions,
   SESSION_COOKIE_NAME,
   sessionCookieOptions
 } from '$lib/server/auth/cookie';
+import { parseReturnTo, RETURN_TO_COOKIE_NAME } from '$lib/server/auth/return-to';
+import { isForbiddenCrossSiteRequest } from '$lib/server/csrf';
 import { validateSessionToken } from '$lib/server/auth/session';
 import { createDatabase } from '$lib/server/db/connection';
 import { createRequestLogger } from '$lib/server/logging';
+import { AUTHORIZE_PATH, isMcpProtocolPath } from '$lib/server/mcp/paths';
 import {
   parseTheme,
   THEME_COOKIE_NAME,
   THEME_COOKIE_OPTIONS
 } from '$lib/server/theme';
 import { building } from '$app/environment';
-import { isHttpError, isRedirect, redirect, type Handle } from '@sveltejs/kit';
+import { isHttpError, isRedirect, redirect, type Handle, type RequestEvent } from '@sveltejs/kit';
 
 const PUBLIC_ROUTES = new Set([
   '/sign-in',
@@ -39,6 +43,45 @@ function actionName(request: Request): string | null {
   return key?.slice(1) || null;
 }
 
+/**
+ * Token, discovery and MCP requests come from AI clients, not browsers: no session cookie and no
+ * sign-in redirect.
+ */
+async function handleMcpRequest(event: RequestEvent): Promise<Response> {
+  // Imported lazily because the OAuth library only loads inside workerd, not `vite dev`.
+  if (import.meta.env.DEV) {
+    return new Response('Run `npm run build && npm run cf:dev` to use MCP locally', { status: 501 });
+  }
+  if (!event.platform) throw new Error('Cloudflare bindings are unavailable');
+
+  const { handleMcpProtocol } = await import('$lib/server/mcp/handler');
+  const response = await handleMcpProtocol(
+    event.request,
+    event.platform.env,
+    event.platform.ctx,
+    event.locals.log
+  );
+  // The library's responses can have immutable headers, and `handle` adds one.
+  return new Response(response.body, response);
+}
+
+/** A signed-out visitor to the consent page has to come back to it after Google. */
+function redirectToSignInAndBack(event: RequestEvent, returnTo: string): Response {
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location: '/sign-in',
+      'Cache-Control': 'private, no-store',
+      // Serialized here because `handle` drops `event.cookies` from thrown redirects.
+      'set-cookie': event.cookies.serialize(
+        RETURN_TO_COOKIE_NAME,
+        returnTo,
+        googleOAuthCookieOptions(event.url)
+      )
+    }
+  });
+}
+
 const handleRequest: Handle = async ({
   event,
   resolve
@@ -53,6 +96,11 @@ const handleRequest: Handle = async ({
   event.setHeaders({
     'x-correlation-id': event.locals.correlationId
   });
+
+  if (isForbiddenCrossSiteRequest(event.request, event.url)) {
+    return new Response('Cross-site requests are forbidden', { status: 403 });
+  }
+  if (isMcpProtocolPath(event.url.pathname)) return handleMcpRequest(event);
 
   const offlinePrerender = building && event.url.pathname === '/offline';
   if (!offlinePrerender) {
@@ -99,6 +147,10 @@ const handleRequest: Handle = async ({
   }
 
   if (event.locals.user === null && !isPublicPath(event.url.pathname)) {
+    const returnTo = event.request.method === 'GET' && event.url.pathname === AUTHORIZE_PATH
+      ? parseReturnTo(event.url.pathname + event.url.search, event.url)
+      : null;
+    if (returnTo !== null) return redirectToSignInAndBack(event, returnTo);
     return redirect(303, '/sign-in');
   }
 

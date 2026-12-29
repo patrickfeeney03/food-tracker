@@ -107,6 +107,12 @@
           separatorBefore
         />
         <SettingsRow
+          label="AI connections"
+          description="Use your data from an AI app"
+          route="/settings/connections"
+          separatorBefore
+        />
+        <SettingsRow
           label="Export data"
           description="Download JSON or CSV"
           route="/settings/export"

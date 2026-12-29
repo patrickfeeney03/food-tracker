@@ -5,8 +5,8 @@ import Database from 'better-sqlite3';
 import { expect, test as base, type Page } from 'playwright/test';
 
 const port = process.env.PORT || '4173';
-const BASE_URL = `http://127.0.0.1:${port}`;
-const D1_DIRECTORY = resolve(process.cwd(), `.playwright/d1-${port}`);
+export const BASE_URL = `http://127.0.0.1:${port}`;
+export const D1_DIRECTORY = resolve(process.cwd(), `.playwright/d1-${port}`);
 
 function findD1Database(directory: string): string {
   const files = readdirSync(directory, { recursive: true, withFileTypes: true });
@@ -125,6 +125,46 @@ function insertUser(db: Database.Database, trackedUserIds: string[], withGoal: b
 
   trackedUserIds.push(userId);
   return userId;
+}
+
+function insertSession(db: Database.Database, userId: string): string {
+  const token = randomBytes(32).toString('base64url');
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO sessions (
+      id, user_id, token_hash, created_at, last_seen_at, expires_at, revoked_at, user_agent
+    ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+  `).run(
+    randomUUID(),
+    userId,
+    createHash('sha256').update(token).digest('hex'),
+    now,
+    now,
+    now + SESSION_DURATION_MS,
+    'Playwright'
+  );
+  return token;
+}
+
+function openDatabase(): Database.Database {
+  const db = new Database(findD1Database(D1_DIRECTORY));
+  db.pragma('busy_timeout = 5000');
+  db.pragma('foreign_keys = ON');
+  return db;
+}
+
+/** A signed-in user for tests that only send requests and need no browser. */
+export async function withSessionUser(
+  run: (user: { userId: string; sessionToken: string }) => Promise<void>
+): Promise<void> {
+  const db = openDatabase();
+  const userId = insertUser(db, [], true);
+  try {
+    await run({ userId, sessionToken: insertSession(db, userId) });
+  } finally {
+    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    db.close();
+  }
 }
 
 function insertFood(db: Database.Database, ownerId: string, seed: FoodSeed = {}): string {
@@ -264,44 +304,14 @@ function insertBatch(db: Database.Database, ownerId: string, seed: BatchSeed): s
 
 export const test = base.extend<Fixtures>({
   app: async ({ browser }, use) => {
-    const db = new Database(findD1Database(D1_DIRECTORY));
-    db.pragma('busy_timeout = 5000');
-    db.pragma('foreign_keys = ON');
+    const db = openDatabase();
     const trackedUserIds: string[] = [];
     const userId = insertUser(db, trackedUserIds, true);
-    const token = randomBytes(32).toString('base64url');
-    const now = Date.now();
-    db.prepare(`
-      INSERT INTO sessions (
-        id, user_id, token_hash, created_at, last_seen_at, expires_at, revoked_at, user_agent
-      ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
-    `).run(
-      randomUUID(),
-      userId,
-      createHash('sha256').update(token).digest('hex'),
-      now,
-      now,
-      now + SESSION_DURATION_MS,
-      'Playwright'
-    );
+    const token = insertSession(db, userId);
 
     const context = await browser.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { Origin: BASE_URL } });
     const signInAs = async (sessionUserId: string) => {
-      const token = randomBytes(32).toString('base64url');
-      const now = Date.now();
-      db.prepare(`
-        INSERT INTO sessions (
-          id, user_id, token_hash, created_at, last_seen_at, expires_at, revoked_at, user_agent
-        ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
-      `).run(
-        randomUUID(),
-        sessionUserId,
-        createHash('sha256').update(token).digest('hex'),
-        now,
-        now,
-        now + SESSION_DURATION_MS,
-        'Playwright'
-      );
+      const token = insertSession(db, sessionUserId);
       await context.addCookies([{
         name: 'session',
         value: token,

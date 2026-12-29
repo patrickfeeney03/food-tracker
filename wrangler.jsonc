@@ -4,7 +4,9 @@
   "main": ".svelte-kit/cloudflare/_worker.js",
   "compatibility_date": "2026-09-30",
   "compatibility_flags": [
-    "nodejs_compat"
+    "nodejs_compat",
+    // Required to fetch OAuth client metadata documents safely (SSRF).
+    "global_fetch_strictly_public"
   ],
   "assets": {
     "directory": ".svelte-kit/cloudflare",
@@ -26,10 +28,14 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Grants and tokens for AI connectors (src/lib/server/mcp). No ids: wrangler creates the
+  // namespaces on first deploy. Bindings are not inherited, so each environment repeats it.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "env": {
     "staging": {
       "name": "food-tracker-staging",
       "vars": {},
+      "kv_namespaces": [{ "binding": "OAUTH_KV" }],
       "d1_databases": [
         {
           "binding": "DB",
@@ -42,6 +48,7 @@
     "production": {
       "name": "food-tracker-production",
       "vars": {},
+      "kv_namespaces": [{ "binding": "OAUTH_KV" }],
       "d1_databases": [
         {
           "binding": "DB",
