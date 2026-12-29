@@ -4,6 +4,7 @@ import type { PageServerLoad } from "./$types";
 import { fail, redirect, type Actions } from "@sveltejs/kit";
 import {
   firstGoalEffectiveDateError,
+  macroBalanceError,
   nutritionGoalInputSchema
 } from "$lib/nutrition/goal-input";
 import { defaultEnergyTargets } from "$lib/nutrition/macro-balance";
@@ -88,6 +89,15 @@ export const actions = {
       return fail(400, {
         values,
         errors: { effectiveFrom: [effectiveDateError] }
+      });
+    }
+
+    const balanceError = macroBalanceError(result.data);
+
+    if (balanceError !== undefined) {
+      return fail(400, {
+        values,
+        errors: { form: [balanceError] }
       });
     }
 

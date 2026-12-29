@@ -26,3 +26,41 @@ test('keeps macros in sync with calories and saves them', async ({ app }) => {
   expect(Math.abs(goal.protein * 4 + goal.carbs * 4 + goal.fat * 9 - goal.energy))
     .toBeLessThanOrEqual(5_000);
 });
+
+for (const { path, button, hasGoal } of [
+  { path: '/settings/goals', button: 'Save targets', hasGoal: true },
+  { path: '/goals/setup', button: 'Confirm goals', hasGoal: false }
+]) {
+  test(`${path} refuses unbalanced macros without JavaScript, then saves the scaled ones`, async ({
+    app, browser, baseURL
+  }) => {
+    const { db } = app;
+    const userId = hasGoal ? app.userId : app.createUser();
+    if (!hasGoal) await app.signInAs(userId);
+    const goals = () => db.prepare(
+      `SELECT target_protein_mg * 4 + target_carbs_mg * 4 + target_fat_mg * 9 - target_energy_mkcal
+       AS difference FROM nutrition_goals WHERE user_id = ? AND effective_from > '2000-01-01'`
+    ).all(userId) as { difference: number }[];
+
+    const context = await browser.newContext({
+      baseURL,
+      javaScriptEnabled: false,
+      storageState: await app.page.context().storageState()
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(path);
+      await page.getByLabel('Calories').fill('1500');
+      await page.getByRole('button', { name: button }).click();
+      await expect(page.getByText(/did not add up to your calories/)).toBeVisible();
+      expect(goals()).toEqual([]);
+
+      await page.getByRole('button', { name: button }).click();
+      await expect(page).not.toHaveURL(new RegExp(path));
+      expect(goals()).toHaveLength(1);
+      expect(Math.abs(goals()[0].difference)).toBeLessThanOrEqual(5_000);
+    } finally {
+      await context.close();
+    }
+  });
+}

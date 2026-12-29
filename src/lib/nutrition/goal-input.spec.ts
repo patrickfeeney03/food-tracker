@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as z from 'zod';
 import {
   firstGoalEffectiveDateError,
+  macroBalanceError,
   nutritionGoalInputSchema
 } from "./goal-input";
 
@@ -114,3 +115,11 @@ describe('nutrtionGoalInputSchema', () => {
       .toBe('Your first goal cannot start in the future.');
   });
 })
+
+
+describe('macroBalanceError', () => {
+  it('only accepts macros that add up to the calories', () => {
+    expect(macroBalanceError({ ...validGoal, targetCarbsG: '323' })).toBeUndefined();
+    expect(macroBalanceError(validGoal)).toMatch(/did not add up/);
+  });
+});

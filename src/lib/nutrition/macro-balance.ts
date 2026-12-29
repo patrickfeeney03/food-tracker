@@ -52,9 +52,9 @@ export function macrosMatchEnergy(targets: EnergyTargets): boolean {
     && Math.abs(totalMacroKcal(targets) - energy) <= ROUNDING_TOLERANCE_KCAL;
 }
 
-/** The most grams of a macro that fit in the calorie target. */
+/** The most whole grams of a macro that fit in the calorie target, give or take rounding. */
 export function maxMacroGrams(targets: EnergyTargets, name: MacroFieldName): number {
-  return Math.ceil((parse(targets.targetEnergyKcal) ?? 0) / kcalPerG[name]);
+  return Number(toGrams(parse(targets.targetEnergyKcal) ?? 0, name));
 }
 
 /** Scales the macros to the calorie target, keeping their proportions. */
@@ -69,10 +69,12 @@ export function scaleMacrosToEnergy(targets: EnergyTargets): EnergyTargets {
     result[name] = toGrams(macroKcal(source, name) * scale, name);
   }
 
-  // One 4 kcal/g macro takes the rounding remainder, so the total stays as close as possible.
-  const remainder = (['targetCarbsG', 'targetProteinG'] as const)
-    .find((name) => macroKcal(source, name) > 0);
-  if (remainder !== undefined) {
+  // The larger 4 kcal/g macro takes the rounding remainder: it is the finest step available, and
+  // a tiny macro could not give enough back.
+  const remainder = macroKcal(source, 'targetCarbsG') >= macroKcal(source, 'targetProteinG')
+    ? 'targetCarbsG'
+    : 'targetProteinG';
+  if (macroKcal(source, remainder) > 0) {
     const others = totalMacroKcal(result) - macroKcal(result, remainder);
     result[remainder] = toGrams(energy - others, remainder);
   }

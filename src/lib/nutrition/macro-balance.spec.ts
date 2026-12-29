@@ -4,6 +4,7 @@ import {
   editEnergyTarget,
   macroPercentages,
   macrosMatchEnergy,
+  maxMacroGrams,
   scaleMacrosToEnergy,
   type EnergyTargets
 } from './macro-balance';
@@ -68,6 +69,35 @@ describe('macro balance', () => {
       outOfSync.push(...results.filter((result) => !macrosMatchEnergy(result)));
     }
     expect(outOfSync).toEqual([]);
+  });
+
+  it('accepts no macro that would break the balance on its own', () => {
+    expect(maxMacroGrams(start, 'targetFatG')).toBe(222);
+    const outOfSync: unknown[] = [];
+    for (let kcal = 0; kcal <= 10_000; kcal += 1) {
+      const current = { ...start, targetEnergyKcal: String(kcal) };
+      for (const name of ['targetProteinG', 'targetCarbsG', 'targetFatG'] as const) {
+        const edited = editEnergyTarget(current, name, String(maxMacroGrams(current, name)));
+        if (!macrosMatchEnergy(edited)) outOfSync.push(edited);
+      }
+    }
+    expect(outOfSync).toEqual([]);
+  });
+
+  it('scales any mix of macros into balance and within the maximums', () => {
+    const wrong: unknown[] = [];
+    const grams = [0, 0.5, 1, 7, 60, 150, 333];
+    for (const protein of grams) for (const carbs of grams) for (const fat of grams) {
+      for (let kcal = 0; kcal <= 4_000; kcal += 61) {
+        const scaled = scaleMacrosToEnergy(
+          targets(String(kcal), String(protein), String(carbs), String(fat))
+        );
+        const fits = (['targetProteinG', 'targetCarbsG', 'targetFatG'] as const)
+          .every((name) => Number(scaled[name]) <= maxMacroGrams(scaled, name));
+        if (!fits || !macrosMatchEnergy(scaled)) wrong.push({ protein, carbs, fat, scaled });
+      }
+    }
+    expect(wrong.length, JSON.stringify(wrong[0])).toBe(0);
   });
 
   it('shows whole percentages that total 100', () => {

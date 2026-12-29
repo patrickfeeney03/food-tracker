@@ -2,7 +2,7 @@ import { resolve } from '$app/paths';
 import { todayInDublin } from '$lib/date';
 import { withQuery } from '$lib/navigation';
 import { readText } from '$lib/nutrition/food-form';
-import { nutritionGoalInputSchema } from '$lib/nutrition/goal-input';
+import { macroBalanceError, nutritionGoalInputSchema } from '$lib/nutrition/goal-input';
 import { defaultEnergyTargets } from '$lib/nutrition/macro-balance';
 import { formatStoredValue } from '$lib/nutrition/math';
 import { calendarDateString } from '$lib/nutrition/portion-input';
@@ -74,6 +74,15 @@ export const actions = {
       return fail(400, {
         values,
         errors: z.flattenError(result.error).fieldErrors
+      });
+    }
+
+    const balanceError = macroBalanceError(result.data);
+
+    if (balanceError !== undefined) {
+      return fail(400, {
+        values,
+        errors: { form: [balanceError] }
       });
     }
 
