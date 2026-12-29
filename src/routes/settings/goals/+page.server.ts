@@ -2,7 +2,8 @@ import { resolve } from '$app/paths';
 import { todayInDublin } from '$lib/date';
 import { withQuery } from '$lib/navigation';
 import { readText } from '$lib/nutrition/food-form';
-import { nutritionGoalInputSchema } from '$lib/nutrition/goal-input';
+import { macroBalanceError, nutritionGoalInputSchema } from '$lib/nutrition/goal-input';
+import { defaultEnergyTargets } from '$lib/nutrition/macro-balance';
 import { formatStoredValue } from '$lib/nutrition/math';
 import { calendarDateString } from '$lib/nutrition/portion-input';
 import { requireUser } from '$lib/server/auth/require-user';
@@ -45,18 +46,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     selectedDate: selectedDateResult?.data ?? null,
     values: {
       effectiveFrom,
-      targetEnergyKcal: currentGoal === undefined
-        ? '2900'
-        : formatStoredValue(BigInt(currentGoal.targetEnergyMkcal), 3),
-      targetProteinG: currentGoal === undefined
-        ? '200'
-        : formatStoredValue(BigInt(currentGoal.targetProteinMg), 3),
-      targetCarbsG: currentGoal === undefined
-        ? '300'
-        : formatStoredValue(BigInt(currentGoal.targetCarbsMg), 3),
-      targetFatG: currentGoal === undefined
-        ? '90'
-        : formatStoredValue(BigInt(currentGoal.targetFatMg), 3)
+      ...(currentGoal === undefined ? defaultEnergyTargets : {
+        targetEnergyKcal: formatStoredValue(BigInt(currentGoal.targetEnergyMkcal), 3),
+        targetProteinG: formatStoredValue(BigInt(currentGoal.targetProteinMg), 3),
+        targetCarbsG: formatStoredValue(BigInt(currentGoal.targetCarbsMg), 3),
+        targetFatG: formatStoredValue(BigInt(currentGoal.targetFatMg), 3)
+      })
     }
   };
 };
@@ -79,6 +74,15 @@ export const actions = {
       return fail(400, {
         values,
         errors: z.flattenError(result.error).fieldErrors
+      });
+    }
+
+    const balanceError = macroBalanceError(result.data);
+
+    if (balanceError !== undefined) {
+      return fail(400, {
+        values,
+        errors: { form: [balanceError] }
       });
     }
 

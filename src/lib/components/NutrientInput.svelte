@@ -9,7 +9,8 @@
     min = '0',
     step = '0.001',
     required = false,
-    error
+    error,
+    onvaluechange
   }: {
     id: string;
     name?: string;
@@ -21,6 +22,7 @@
     step?: string;
     required?: boolean;
     error?: string;
+    onvaluechange?: (value: string) => void;
   } = $props();
 
   let errorId = $derived(`${id}-error`);
@@ -52,6 +54,13 @@
     const input = event.currentTarget as HTMLInputElement;
     clientError = input.validity.valid ? undefined : validationMessage(input);
   }
+
+  // The value or limit can also change from outside, which fires no input event.
+  let inputElement: HTMLInputElement;
+  $effect(() => {
+    void [value, max];
+    if (inputElement.validity.valid) clientError = undefined;
+  });
 </script>
 
 <div class="relative">
@@ -61,6 +70,7 @@
       !font-medium text-[var(--app-muted)]"
   >{label}</label>
   <input
+    bind:this={inputElement}
     id={id}
     name={name}
     type="number"
@@ -70,7 +80,10 @@
     inputmode="decimal"
     {value}
     {required}
-    oninput={updateClientError}
+    oninput={(event) => {
+      updateClientError(event);
+      onvaluechange?.(event.currentTarget.value);
+    }}
     oninvalid={updateClientError}
     aria-invalid={displayedError ? "true" : undefined}
     aria-describedby={displayedError ? errorId : undefined}
@@ -80,7 +93,7 @@
       focus:!border-[var(--app-accent)] focus:!ring-[var(--app-accent)]/15"
   />
   <span
-    class="pointer-events-none absolute bottom-2 right-3 text-[11px]
+    class="pointer-events-none absolute right-3 top-[34px] text-[11px]
       font-semibold text-[var(--app-muted)]"
   >{unit}</span>
   {#if displayedError}
