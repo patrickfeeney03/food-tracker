@@ -8,7 +8,8 @@ import { migrate } from '$lib/server/db/testing';
 import { diaryLogs, users } from '$lib/server/db/schema';
 import { createFoodAndLog } from './create-food-and-log';
 import { loadDiaryDay } from './diary-summary';
-import { logUntrackedEntry, UntrackedEntryConflictError } from './log-untracked-entry';
+import { DiaryEntryConflictError } from './insert-diary-entry-once';
+import { logUntrackedEntry } from './log-untracked-entry';
 
 async function withMigratedDatabase(run: (connection: DatabaseConnection) => Promise<void>): Promise<void> {
     const directory = mkdtempSync(join(tmpdir(), 'calories-untracked-entry-'));
@@ -74,7 +75,7 @@ describe('logUntrackedEntry', () => {
             const input = untrackedInput();
             await logUntrackedEntry(connection.db, userId, input);
             for (const change of [{ name: 'Other' }, { diaryDate: '2026-07-17' }, { mealSlot: 'lunch' }]) {
-                await expect(logUntrackedEntry(connection.db, userId, { ...input, ...change })).rejects.toThrow(UntrackedEntryConflictError);
+                await expect(logUntrackedEntry(connection.db, userId, { ...input, ...change })).rejects.toThrow(DiaryEntryConflictError);
             }
             expect(await connection.db.select().from(diaryLogs).all()).toHaveLength(1);
         });
@@ -99,7 +100,7 @@ describe('logUntrackedEntry', () => {
                 mealSlot: 'dinner'
             });
             expect(created.diaryLog.untracked).toBe(false);
-            await expect(logUntrackedEntry(connection.db, userId, untrackedInput({ clientMutationId }))).rejects.toThrow(UntrackedEntryConflictError);
+            await expect(logUntrackedEntry(connection.db, userId, untrackedInput({ clientMutationId }))).rejects.toThrow(DiaryEntryConflictError);
         });
     });
     it('rejects invalid input', async () => {

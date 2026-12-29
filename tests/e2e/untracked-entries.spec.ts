@@ -14,6 +14,8 @@ test('logs an untracked food from search, renames and moves it, then deletes it'
   });
 
   await page.goto(`/foods?date=${diaryDate}&mealSlot=dinner`);
+  // Text typed before hydration is lost.
+  await page.waitForLoadState('networkidle');
   await page.getByLabel('Search foods').fill('Boojum');
   await expect(page.getByText('No saved foods match this search.')).toBeVisible();
   await page.getByRole('link', { name: 'Add untracked food' }).click();

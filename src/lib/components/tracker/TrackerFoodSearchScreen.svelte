@@ -42,6 +42,7 @@
     clearHref,
     createFoodHref,
     untrackedFoodHref,
+    estimateHref,
     onSearchInput,
     onOpenScanner,
     onBack,
@@ -76,6 +77,7 @@
     clearHref: string;
     createFoodHref: string;
     untrackedFoodHref: string;
+    estimateHref: string;
     onSearchInput: (value: string) => void;
     onOpenScanner: () => void;
     onBack?: (event: MouseEvent) => void;
@@ -314,16 +316,28 @@
           <span aria-hidden="true" class="mr-1.5 text-base leading-none">+</span>
           Create a custom food
         </button>
-        <button
-          type="button"
-          disabled
-          title="Available when online"
-          class="inline-flex min-h-12 w-full cursor-not-allowed items-center justify-center
-            rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] px-5 text-sm
-            font-bold text-[var(--app-accent)] opacity-40 sm:w-auto"
-        >
-          Add untracked food
-        </button>
+        <div class="grid grid-cols-2 gap-2 sm:flex">
+          <button
+            type="button"
+            disabled
+            title="Available when online"
+            class="inline-flex min-h-12 w-full cursor-not-allowed items-center justify-center
+              rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] px-2 sm:px-5 text-[13px] sm:text-sm
+              font-bold text-[var(--app-accent)] opacity-40 sm:w-auto"
+          >
+            Estimate a meal
+          </button>
+          <button
+            type="button"
+            disabled
+            title="Available when online"
+            class="inline-flex min-h-12 w-full cursor-not-allowed items-center justify-center
+              rounded-xl border border-[var(--app-border)] bg-[var(--app-panel)] px-2 sm:px-5 text-[13px] sm:text-sm
+              font-bold text-[var(--app-accent)] opacity-40 sm:w-auto"
+          >
+            Add untracked food
+          </button>
+        </div>
       {:else}
         <a
           href={createFoodHref}
@@ -337,17 +351,30 @@
           <span aria-hidden="true" class="mr-1.5 text-base leading-none">+</span>
           Create a custom food
         </a>
-        <a
-          href={untrackedFoodHref}
-          data-sveltekit-replacestate
-          class="inline-flex min-h-12 w-full items-center justify-center rounded-xl border
-            border-[var(--app-border)] bg-[var(--app-panel)] px-5 text-sm font-bold
-            text-[var(--app-accent)] transition hover:bg-[var(--app-panel-hover)]
-            focus-visible:outline-2 focus-visible:outline-offset-2
-            focus-visible:outline-[var(--app-accent)] sm:w-auto"
-        >
-          Add untracked food
-        </a>
+        <div class="grid grid-cols-2 gap-2 sm:flex">
+          <a
+            href={estimateHref}
+            data-sveltekit-replacestate
+            class="inline-flex min-h-12 w-full items-center justify-center rounded-xl border
+              border-[var(--app-border)] bg-[var(--app-panel)] px-2 sm:px-5 text-[13px] sm:text-sm font-bold
+              text-[var(--app-accent)] transition hover:bg-[var(--app-panel-hover)]
+              focus-visible:outline-2 focus-visible:outline-offset-2
+              focus-visible:outline-[var(--app-accent)] sm:w-auto"
+          >
+            Estimate a meal
+          </a>
+          <a
+            href={untrackedFoodHref}
+            data-sveltekit-replacestate
+            class="inline-flex min-h-12 w-full items-center justify-center rounded-xl border
+              border-[var(--app-border)] bg-[var(--app-panel)] px-2 sm:px-5 text-[13px] sm:text-sm font-bold
+              text-[var(--app-accent)] transition hover:bg-[var(--app-panel-hover)]
+              focus-visible:outline-2 focus-visible:outline-offset-2
+              focus-visible:outline-[var(--app-accent)] sm:w-auto"
+          >
+            Add untracked food
+          </a>
+        </div>
       {/if}
     </div>
   {/if}

@@ -186,9 +186,10 @@ describe('tracker selectors', () => {
       });
     });
 
-    it('does not make a meal eligible when it only has untracked entries', () => {
-      const diary = diaryWithEntries('2026-07-24', ['breakfast', 'lunch']);
+    it('does not make a meal eligible when it only has untracked entries or estimates', () => {
+      const diary = diaryWithEntries('2026-07-24', ['breakfast', 'lunch', 'dinner']);
       diary.meals.breakfast.entries[0].untracked = true;
+      Object.assign(diary.meals.dinner.entries[0], { foodId: null, foodBrand: 'Estimate' });
 
       expect(selectShortcutEligibility(undefined, diary)).toEqual({
         breakfast: false,

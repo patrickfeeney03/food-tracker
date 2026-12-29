@@ -132,6 +132,30 @@ describe("DiaryDayView", () => {
     ).toBeInTheDocument();
   });
 
+  it("labels estimates and only shows a weight when there is one", async () => {
+    const diary = diaryViewData();
+    const estimate = {
+      foodId: null, foodBrand: "Estimate", amountUnit: "mg" as const, energyMkcal: 900_000,
+    };
+    diary.meals.dinner = {
+      entries: [
+        { ...estimate, id: "entry-2", foodName: "Burrito", portionKind: "serving", resolvedAmount: 1_000 },
+        { ...estimate, id: "entry-3", foodName: "Rice", portionKind: "unit", resolvedAmount: 350_000 },
+      ],
+      totals: { energyMkcal: 1_800_000 },
+    };
+    render(DiaryDayView, {
+      diary, shortcutEligibility, actions: { entryHref: (entryId) => `/diary/${entryId}/edit` },
+    });
+
+    const dinner = page.getByRole("region", { name: "Dinner" });
+    await expect.element(dinner.getByRole("link", { name: /Burrito/ }))
+      .toHaveTextContent(/Estimate · 900 kcal/);
+    await expect.element(dinner.getByRole("link", { name: /Rice/ }))
+      .toHaveTextContent(/Estimate · 350 g · 900 kcal/);
+    await expect.element(page.getByText(/untracked/)).not.toBeInTheDocument();
+  });
+
   it("pluralises the untracked note and shows it without a goal", async () => {
     const diary = diaryViewData();
     diary.balances = null;

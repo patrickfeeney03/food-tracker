@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import type { ResolvedPathname } from '$app/types';
@@ -393,6 +393,11 @@
     void loadShortcuts();
   });
 
+  // A search update firing after a link was tapped would cancel that navigation.
+  beforeNavigate(({ from, to }) => {
+    if (to?.route.id !== from?.route.id) clearTimeout(searchTimer);
+  });
+
   onDestroy(() => clearTimeout(searchTimer));
 </script>
 
@@ -427,6 +432,11 @@
     mealSlot: destinationMealSlot
   }))}
   untrackedFoodHref={resolve(withQuery('/diary/untracked/new', {
+    date: selectedDate,
+    mealSlot: destinationMealSlot,
+    name: foodQuery.trim() || undefined
+  }))}
+  estimateHref={resolve(withQuery('/diary/estimate/new', {
     date: selectedDate,
     mealSlot: destinationMealSlot,
     name: foodQuery.trim() || undefined

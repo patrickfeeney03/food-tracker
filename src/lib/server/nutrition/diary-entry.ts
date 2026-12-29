@@ -5,7 +5,11 @@ import {
   scaleNutritionForStorage,
   type PortionDefinition
 } from "$lib/nutrition/food-log-calculation";
+import { ESTIMATE_BRAND, hasMeasuredAmount, isEstimate } from "$lib/nutrition/estimate";
+import type { EditEstimateInput, LogEstimateInput } from "$lib/nutrition/estimate-input";
 import {
+  parseGramsToMg,
+  parseKcalToMkcal,
   parsePortionCountToMilli,
   resolvePortionAmount,
   toSafeInteger
@@ -215,7 +219,7 @@ const untrackedSnapshot = {
 export function buildUntrackedDiaryLogValues(
   userId: string,
   input: LogUntrackedEntryInput
-): NewDiaryLog {
+): NewDiaryLog & { clientMutationId: string } {
   return {
     ...untrackedSnapshot,
     userId,
@@ -224,6 +228,84 @@ export function buildUntrackedDiaryLogValues(
     mealSlot: input.mealSlot,
     clientMutationId: input.clientMutationId,
     foodName: input.name
+  };
+}
+
+type EstimatedNutrition = Pick<LogEstimateInput, 'energyKcal' | 'proteinG' | 'carbsG' | 'fatG'>;
+
+// The guess is for everything eaten, so the totals are also the per-basis values.
+function estimatedNutritionSnapshot(input: EstimatedNutrition) {
+  const energyMkcal = toSafeInteger(parseKcalToMkcal(input.energyKcal));
+  const proteinMg = toSafeInteger(parseGramsToMg(input.proteinG));
+  const carbsMg = toSafeInteger(parseGramsToMg(input.carbsG));
+  const fatMg = toSafeInteger(parseGramsToMg(input.fatG));
+
+  return {
+    energyMkcalPerBasis: energyMkcal,
+    proteinMgPerBasis: proteinMg,
+    carbsMgPerBasis: carbsMg,
+    fatMgPerBasis: fatMg,
+    energyMkcal,
+    proteinMg,
+    carbsMg,
+    fatMg
+  };
+}
+
+export function buildEstimateDiaryLogValues(
+  userId: string,
+  input: LogEstimateInput
+): NewDiaryLog & { clientMutationId: string } {
+  return {
+    ...buildUntrackedDiaryLogValues(userId, input),
+    ...estimatedNutritionSnapshot(input),
+    untracked: false,
+    foodBrand: ESTIMATE_BRAND,
+    // One whole serving: there is no weight to show, but it can still be scaled.
+    portionKind: 'serving',
+    portionLabel: ESTIMATE_BRAND
+  };
+}
+
+export function buildEstimateDiaryLogUpdateValues(
+  entry: DiaryLog,
+  input: EditEstimateInput,
+  updatedAt = new Date()
+): Partial<NewDiaryLog> {
+  if (entry.deletedAt !== null) {
+    throw new RangeError('Cannot edit a deleted diary entry');
+  }
+
+  if (!isEstimate(entry)) {
+    throw new RangeError('Only estimates can have their nutrition changed');
+  }
+
+  // Grams and millilitres share the same fixed-point scale.
+  const resolvedAmount = hasMeasuredAmount(entry) && input.amount !== ''
+    ? toSafeInteger(parseGramsToMg(input.amount))
+    : entry.resolvedAmount;
+  const additionalNutrition = scaleAdditionalNutrition(
+    entry.additionalNutritionTotalJson,
+    BigInt(resolvedAmount),
+    entry.resolvedAmount
+  );
+
+  return {
+    foodName: input.name,
+    diaryDate: input.diaryDate,
+    mealSlot: input.mealSlot,
+    ...estimatedNutritionSnapshot(input),
+    basisAmount: resolvedAmount,
+    ...(resolvedAmount !== entry.resolvedAmount && {
+      portionKind: 'unit' as const,
+      portionLabel: resolveDiaryEntryPortionDefinition(entry, 'unit').label,
+      portionAmount: 1_000,
+      portionCountMilli: resolvedAmount,
+      resolvedAmount
+    }),
+    additionalNutritionPerBasisJson: additionalNutrition,
+    additionalNutritionTotalJson: additionalNutrition,
+    updatedAt
   };
 }
 
