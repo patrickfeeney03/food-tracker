@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import EstimateFields from "$lib/components/EstimateFields.svelte";
   import DiaryDestinationFields from "$lib/components/amount-adjuster/DiaryDestinationFields.svelte";
   import NutritionPreview from "$lib/components/amount-adjuster/NutritionPreview.svelte";
   import PortionBasisSelector from "$lib/components/amount-adjuster/PortionBasisSelector.svelte";
@@ -23,7 +24,11 @@
   let { data, form }: PageProps = $props();
 
   type FieldErrors = Partial<
-    Record<"name" | "portionKind" | "portionCount" | "diaryDate" | "mealSlot", string[]>
+    Record<
+      | "name" | "portionKind" | "portionCount" | "diaryDate" | "mealSlot"
+      | "amount" | "energyKcal" | "proteinG" | "carbsG" | "fatG",
+      string[]
+    >
   >;
 
   let values = $derived(form?.values ?? data.values);
@@ -37,7 +42,11 @@
   let diaryDate = $state(untrack(() => values.diaryDate));
   let mealSlot = $state<MealSlot>(untrack(() => values.mealSlot as MealSlot));
 
-  let displayUnit = $derived(data.entry.amountUnit === "mg" ? "g" : "ml");
+  let estimate = $derived(
+    form?.values && "energyKcal" in form.values ? form.values : data.estimate,
+  );
+
+  let displayUnit = $derived<"g" | "ml">(data.entry.amountUnit === "mg" ? "g" : "ml");
   let selectedPortion = $derived(
     data.portionOptions.find((option) => option.kind === portionKind),
   );
@@ -102,7 +111,7 @@
 
   <form
     method="POST"
-    action={data.entry.untracked ? "?/saveUntracked" : "?/save"}
+    action={data.entry.untracked ? "?/saveUntracked" : estimate ? "?/saveEstimate" : "?/save"}
     class="flex flex-1 flex-col px-3 pb-28 sm:px-8"
   >
     <div class="mx-auto w-full max-w-xl flex-1">
@@ -125,6 +134,15 @@
           nameError={errors.name?.[0]}
           diaryDateError={errors.diaryDate?.[0]}
           mealSlotError={errors.mealSlot?.[0]}
+          loggedAt={formatTime(data.entry.loggedAt)}
+        />
+      {:else if estimate}
+        <EstimateFields
+          values={estimate}
+          {errors}
+          amountUnit={data.estimate?.amount ? displayUnit : undefined}
+          bind:diaryDate
+          bind:mealSlot
           loggedAt={formatTime(data.entry.loggedAt)}
         />
       {:else}
@@ -189,7 +207,7 @@
 
     <BottomSubmitBar
       label="Save changes"
-      disabled={!data.entry.untracked && preview === null}
+      disabled={!data.entry.untracked && !estimate && preview === null}
     />
   </form>
 </AppPageShell>

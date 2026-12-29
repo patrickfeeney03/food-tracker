@@ -3,6 +3,8 @@ import { withHash, withQuery } from "$lib/navigation";
 import type { PortionKind } from "$lib/nutrition/constants";
 import { readText } from "$lib/nutrition/food-form";
 import { editDiaryEntryInputSchema } from "$lib/nutrition/portion-input";
+import { hasMeasuredAmount, isEstimate } from "$lib/nutrition/estimate";
+import { editEstimateInputSchema } from "$lib/nutrition/estimate-input";
 import { editUntrackedEntryInputSchema } from "$lib/nutrition/untracked-entry-input";
 import { formatStoredValue } from "$lib/nutrition/math";
 import { requireUser } from "$lib/server/auth/require-user";
@@ -11,6 +13,7 @@ import { getActiveDiaryEntry } from "$lib/server/nutrition/diary-entry-query";
 import {
   DiaryEntryNotFoundError,
   updateDiaryEntry,
+  updateEstimate,
   updateUntrackedEntry
 } from "$lib/server/nutrition/update-diary-entry";
 import type { DiaryLog } from "$lib/server/db/schema";
@@ -38,6 +41,7 @@ export const load: PageServerLoad = async ({
     return {
       entry,
       portionOptions: [],
+      estimate: null,
       values: {
         portionKind: entry.portionKind,
         portionCount: '',
@@ -81,6 +85,14 @@ export const load: PageServerLoad = async ({
   return {
     entry,
     portionOptions,
+    estimate: isEstimate(entry) ? {
+      name: entry.foodName,
+      amount: hasMeasuredAmount(entry) ? formatStoredValue(BigInt(entry.resolvedAmount), 3) : '',
+      energyKcal: formatStoredValue(BigInt(entry.energyMkcal), 3),
+      proteinG: formatStoredValue(BigInt(entry.proteinMg), 3),
+      carbsG: formatStoredValue(BigInt(entry.carbsMg), 3),
+      fatG: formatStoredValue(BigInt(entry.fatMg), 3)
+    } : null,
     values: {
       portionKind: entry.portionKind,
       portionCount: formatStoredValue(
@@ -204,6 +216,68 @@ export const actions = {
         diaryDate: entry.diaryDate,
         mealSlot: entry.mealSlot,
         untracked: true
+      });
+
+      return redirectToUpdatedEntry(entry);
+    } catch (caught) {
+      if (caught instanceof DiaryEntryNotFoundError) {
+        return error(404, 'Diary entry not found');
+      }
+
+      if (caught instanceof RangeError) {
+        return fail(400, {
+          values,
+          errors: {
+            name: [caught.message]
+          }
+        });
+      }
+
+      throw caught;
+    }
+  },
+
+  saveEstimate: async ({
+    locals,
+    params,
+    request
+  }) => {
+    const user = requireUser(locals);
+
+    const formData = await request.formData();
+    const values = {
+      name: readText(formData, 'name'),
+      amount: readText(formData, 'amount'),
+      energyKcal: readText(formData, 'energyKcal'),
+      proteinG: readText(formData, 'proteinG'),
+      carbsG: readText(formData, 'carbsG'),
+      fatG: readText(formData, 'fatG'),
+      diaryDate: readText(formData, 'diaryDate'),
+      mealSlot: readText(formData, 'mealSlot')
+    };
+    const result = editEstimateInputSchema.safeParse(values);
+
+    if (!result.success) {
+      return fail(400, {
+        values,
+        errors: z.flattenError(result.error).fieldErrors
+      });
+    }
+
+    try {
+      const entry = await updateEstimate(
+        locals.db,
+        user.id,
+        params.entryId,
+        result.data
+      );
+
+      locals.log.info('diary_entry.updated', {
+        diaryEntryId: entry.id,
+        foodId: entry.foodId,
+        diaryDate: entry.diaryDate,
+        mealSlot: entry.mealSlot,
+        estimate: true
       });
 
       return redirectToUpdatedEntry(entry);

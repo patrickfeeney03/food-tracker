@@ -1,6 +1,6 @@
 <script module lang="ts">
   /* eslint-disable svelte/no-navigation-without-resolve -- action callbacks return base-resolved app URLs */
-  import type { AmountUnit, MealSlot } from "$lib/nutrition/constants";
+  import type { AmountUnit, MealSlot, PortionKind } from "$lib/nutrition/constants";
 
   interface NutritionBalanceView {
     consumed: number;
@@ -16,6 +16,9 @@
     resolvedAmount: number;
     energyMkcal: number;
     untracked?: boolean;
+    foodId?: string | null;
+    foodBrand?: string | null;
+    portionKind?: PortionKind;
   }
 
   interface MealView {
@@ -44,6 +47,7 @@
 
 <script lang="ts">
   import { mealNames, mealSlots } from "$lib/nutrition/constants";
+  import { hasMeasuredAmount, isEstimate } from "$lib/nutrition/estimate";
   import { formatAmount, formatGrams, formatKcal } from "$lib/nutrition/format";
 
   let {
@@ -75,8 +79,11 @@
     {#if entry.untracked}
       Untracked
     {:else}
-      {formatAmount(entry.resolvedAmount, entry.amountUnit)}
-      · {formatKcal(entry.energyMkcal)} kcal
+      {#if isEstimate(entry)}Estimate ·{/if}
+      {#if hasMeasuredAmount(entry)}
+        {formatAmount(entry.resolvedAmount, entry.amountUnit)} ·
+      {/if}
+      {formatKcal(entry.energyMkcal)} kcal
     {/if}
   </p>
 {/snippet}

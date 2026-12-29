@@ -2,6 +2,7 @@
   import DiaryDestinationFields from "$lib/components/amount-adjuster/DiaryDestinationFields.svelte";
   import { inputLimits } from "$lib/nutrition/input-limits";
   import type { MealSlot } from "$lib/nutrition/constants";
+  import type { Snippet } from "svelte";
 
   let {
     name,
@@ -11,6 +12,7 @@
     diaryDateError,
     mealSlotError,
     loggedAt,
+    children,
   }: {
     name: string;
     diaryDate: string;
@@ -19,6 +21,7 @@
     diaryDateError?: string;
     mealSlotError?: string;
     loggedAt?: string;
+    children?: Snippet;
   } = $props();
 </script>
 
@@ -42,6 +45,8 @@
   />
   {#if nameError}<p role="alert">{nameError}</p>{/if}
 </div>
+
+{@render children?.()}
 
 <div class="mt-6">
   <DiaryDestinationFields

@@ -1,5 +1,6 @@
 import { shiftDate } from '$lib/date';
 import { mealSlots, type MealSlot } from '$lib/nutrition/constants';
+import { isEstimate } from '$lib/nutrition/estimate';
 import { replayLatestFoodPortion } from '$lib/nutrition/latest-food-portion';
 import type { CachedOfflineData } from '$lib/offline/indexed-db';
 import type { OfflineDiaryDay, OfflineFood } from '$lib/offline/types';
@@ -118,7 +119,7 @@ export function selectShortcutEligibility(
   return Object.fromEntries(
     mealSlots.map((slot) => [
       slot,
-      (diary?.meals?.[slot]?.entries ?? []).some((entry) => !entry.untracked)
+      (diary?.meals?.[slot]?.entries ?? []).some((entry) => !entry.untracked && !isEstimate(entry))
     ])
   ) as Record<MealSlot, boolean>;
 }

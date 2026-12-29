@@ -4,10 +4,8 @@ import { readText } from "$lib/nutrition/food-form";
 import { destinationSchema } from "$lib/nutrition/navigation-context";
 import { logUntrackedEntryInputSchema } from "$lib/nutrition/untracked-entry-input";
 import { requireUser } from "$lib/server/auth/require-user";
-import {
-  logUntrackedEntry,
-  UntrackedEntryConflictError
-} from "$lib/server/nutrition/log-untracked-entry";
+import { DiaryEntryConflictError } from "$lib/server/nutrition/insert-diary-entry-once";
+import { logUntrackedEntry } from "$lib/server/nutrition/log-untracked-entry";
 import { error, fail, redirect } from "@sveltejs/kit";
 import * as z from "zod";
 import type { Actions, PageServerLoad } from "./$types";
@@ -77,7 +75,7 @@ export const actions = {
         replayed: logged.replayed
       });
     } catch (caught) {
-      if (caught instanceof UntrackedEntryConflictError) {
+      if (caught instanceof DiaryEntryConflictError) {
         return fail(409, {
           values,
           errors: { form: [caught.message] } as Partial<
