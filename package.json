@@ -23,6 +23,7 @@
     "cf:types": "wrangler types --include-runtime false --strict-vars false worker-configuration.d.ts && node scripts/bindings-types.mjs",
     "cf:dev": "wrangler dev",
     "deploy:staging": "npm run check && npm run build && npm run db:migrate:staging && wrangler deploy --env staging",
+    "deploy:preview": "npm run check && npm run build && npm run db:migrate:staging && wrangler preview --env production --name staging",
     "deploy:production": "npm run check && npm run build && npm run db:migrate:production && wrangler deploy --env production && npm run deploy:backup",
     "db:export:sqlite": "node scripts/export-sqlite.mjs",
     "db:verify": "node scripts/verify-d1.mjs",
