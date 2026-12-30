@@ -63,7 +63,22 @@
           "zone_name": "patrick.pe"
         }
       ],
-      "workers_dev": false
+      "workers_dev": false,
+      // Branch previews (`wrangler preview`). They inherit no production bindings; these are the
+      // staging resources, shared by every branch.
+      "preview_urls": true,
+      "previews": {
+        // Empty: the Google callback is derived from the preview's own address.
+        "vars": { "GOOGLE_REDIRECT_URI": "" },
+        "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "3e93d8012e2546b0bc80981e10edf9ca" }],
+        "d1_databases": [
+          {
+            "binding": "DB",
+            "database_name": "food-tracker-staging",
+            "database_id": "7bffe7d0-25ba-4758-8b03-c8f31cb592db"
+          }
+        ]
+      }
     }
   }
 }

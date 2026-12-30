@@ -67,7 +67,19 @@ committed; deployment configuration contains no Google credentials.
 Register each exact callback URL in Google Cloud. Production callback is
 `https://food-tracker.patrick.pe/auth/google/callback`.
 
-Run `npm run deploy` for production. It runs Svelte checks, builds the app,
+Cloudflare Workers Builds, connected to the `food-tracker-production` Worker,
+deploys on push: `master` runs `npm run deploy`, and every other branch runs
+`npm run deploy:preview`, with the link posted on the pull request.
+
+There is one preview address, named `staging`, because Google only accepts exact
+callback URLs. It shows the most recently pushed branch. Previews use the staging
+database and KV namespace (`env.production.previews` in `wrangler.jsonc`), never
+production. Their Google secrets are set once with
+`wrangler preview base-config secret put NAME --env production` and are copied
+into a preview when it is first created. Production is migrated before new code
+goes live, so migrations must be additive.
+
+Both commands also work by hand. Run `npm run deploy` for production. It runs Svelte checks, builds the app,
 applies pending production D1 migrations, deploys the application Worker, and
 updates the scheduled backup Worker. Steps stop on failure. `npm run
 deploy:production` is the explicit equivalent; `npm run deploy:staging` checks,
@@ -75,8 +87,7 @@ builds, migrates and deploys only staging. `./deploy.sh` delegates to the same
 production command, with an optional `staging` argument.
 
 Deployment uses your local Wrangler OAuth login. Run `npx wrangler login` on a
-new machine or when Wrangler requests authentication. No GitHub credentials or
-workflows are required. Run unit/browser/PWA tests locally before releasing
+new machine or when Wrangler requests authentication. Run unit/browser/PWA tests locally before releasing
 application changes. Production uses the `food-tracker.patrick.pe/*` Worker
 route on the `patrick.pe` zone, retaining the existing proxied DNS record.
 
